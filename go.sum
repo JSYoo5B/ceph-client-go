@@ -1,0 +1,4 @@
+github.com/JSYoo5B/ceph-msgr-go v0.1.1-0.20261226033758-5cb14c2f5e0d h1:M9eAV+Iv8ughJHdkH5kjuSLxf3MXiDfyhi3SR8RYklY=
+github.com/JSYoo5B/ceph-msgr-go v0.1.1-0.20261226033758-5cb14c2f5e0d/go.mod h1:P+aSbY/5UrmY+Yyd6TPEkbBuUIpdT3Onp/TthUFst7k=
+github.com/klauspost/compress v1.21.0 h1:sGk6j2IOVftytfzKQhHFlCqk29knNsn5S4tp4k0vNGw=
+github.com/klauspost/compress v1.21.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
