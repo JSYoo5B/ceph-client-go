@@ -1,0 +1,18 @@
+# Build outputs. Build binaries outside the tree; these catch mistakes.
+*.exe
+*.test
+*.out
+*.prof
+
+# Local Go workspaces and vendored copies
+go.work
+go.work.sum
+vendor/
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+*.log
