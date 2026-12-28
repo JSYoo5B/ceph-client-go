@@ -4,12 +4,16 @@ Connect to Ceph from Go without cgo, librados or a local Ceph installation.
 This project is in early development. [compat/rados](compat/rados/doc.go)
 supports monitor and manager commands, monitor pings, cluster statistics
 and pool lookups. Pool lookups make a monitor request for each call and
-require permission to run `osd lspools`.
+require permission to run `osd lspools`. `MakePool` also requires `osd pool create`
+and uses monitor defaults. It rejects existing names at lookup, but concurrent
+creators can both receive success.
+
 `OpenIOContext` binds the numeric pool ID to the current session. Named pool
 snapshots use monitor pool operations. A successful reply acknowledges the
-monitor change. OSDs may still be catching up. Listing and looking up snapshots
-requires `osd pool ls detail`. Destroy the handle when done.
-Its connection implements the [command interfaces](compat/common/commands/interfaces.go).
+monitor change. OSDs may still be catching up. Snapshot queries require
+`osd pool ls detail`. Destroy the handle when done.
+
+The RADOS connection implements the [command interfaces](compat/common/commands/interfaces.go).
 
 The same connection can be passed to `NewFromConn` in the administration packages
 for [manager modules](compat/common/admin/manager), [NFS exports](compat/common/admin/nfs),
@@ -136,5 +140,5 @@ go test -count=1 -timeout 10m -v .
 ```
 
 The test creates resources inside the disposable cluster. It checks monitor
-identity against native quorum data, compares pool lookups with the Ceph CLI,
-and exercises administrative commands before terminating the fixture.
+identity against native quorum data, creates a pool and checks duplicate
+creation, and verifies snapshot creation and removal against the Ceph CLI.

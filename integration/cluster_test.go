@@ -147,8 +147,10 @@ func TestTentacle(t *testing.T) {
 	})
 	t.Run("PoolSnapshots", func(t *testing.T) {
 		const pool = "snapshot-test"
-		_, err := cluster.Ceph(ctx, "osd", "pool", "create", pool, "1")
-		check(t, err)
+		check(t, c.MakePool(pool))
+		if err := c.MakePool(pool); err != rados.ErrObjectExists {
+			t.Fatalf("duplicate create: %v", err)
+		}
 		io, err := c.OpenIOContext(pool)
 		check(t, err)
 		defer io.Destroy()

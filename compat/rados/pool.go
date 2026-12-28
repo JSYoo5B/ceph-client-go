@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/JSYoo5B/ceph-client-go/internal/errutil"
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
@@ -89,4 +91,37 @@ func (c *Conn) GetPoolByID(id int64) (string, error) {
 		}
 	}
 	return "", ErrNotFound
+}
+
+// MakePool creates a pool with monitor defaults. It requires permission for
+// osd lspools and osd pool create. A pool visible at lookup returns
+// ErrObjectExists. Concurrent creators can both succeed because the monitor
+// command is idempotent. A lost reply is never retried.
+func (c *Conn) MakePool(name string) error {
+	if name == "" || !utf8.ValidString(name) {
+		return getError(-errutil.EINVAL)
+	}
+	if strings.IndexByte(name, 0) >= 0 {
+		return ErrNulInString
+	}
+	s, err := c.connected()
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	entries, err := fetchPools(ctx, s)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Name == name {
+			return ErrObjectExists
+		}
+	}
+	raw, err := json.Marshal(map[string]string{"prefix": "osd pool create", "pool": name})
+	if err != nil {
+		return err
+	}
+	_, err = s.MonCommand(ctx, ceph.Command{JSON: raw})
+	return convertError(err)
 }

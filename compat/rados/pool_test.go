@@ -2,10 +2,12 @@ package rados
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
+	"github.com/JSYoo5B/ceph-msgr-go/messenger"
 )
 
 type poolSession struct {
@@ -52,5 +54,45 @@ func TestPoolDirectory(t *testing.T) {
 	s.err = &ceph.CommandError{Code: -1}
 	if _, err := c.GetPoolByName("a"); err != ErrPermissionDenied {
 		t.Fatal(err)
+	}
+}
+
+type createPoolSession struct {
+	poolSession
+	calls    int
+	replyErr error
+}
+
+func (s *createPoolSession) MonCommand(ctx context.Context, cmd ceph.Command) (ceph.Result, error) {
+	if string(cmd.JSON) == `{"pool":"new","prefix":"osd pool create"}` {
+		s.calls++
+		return ceph.Result{}, s.replyErr
+	}
+	return s.poolSession.MonCommand(ctx, cmd)
+}
+
+func TestMakePool(t *testing.T) {
+	s := &createPoolSession{}
+	s.reply = `[{"poolnum":1,"poolname":"existing"}]`
+	c := &Conn{client: s}
+	for _, bad := range []string{"", "bad\x00pool", "\xff"} {
+		if err := c.MakePool(bad); err == nil {
+			t.Fatal(bad)
+		}
+	}
+	if err := c.MakePool("existing"); err != ErrObjectExists {
+		t.Fatal(err)
+	}
+	s.err = &ceph.CommandError{Code: -1}
+	if err := c.MakePool("new"); err != ErrPermissionDenied || s.calls != 0 {
+		t.Fatal(err, s.calls)
+	}
+	s.err = nil
+	if err := c.MakePool("new"); err != nil || s.calls != 1 {
+		t.Fatal(err, s.calls)
+	}
+	s.replyErr = &messenger.OutcomeUnknownError{Cause: messenger.ErrClosed}
+	if err := c.MakePool("new"); !errors.Is(err, s.replyErr) || s.calls != 2 {
+		t.Fatal(err, s.calls)
 	}
 }
