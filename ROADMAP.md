@@ -22,17 +22,22 @@ integration target. A matching signature alone establishes no release support.
 
 ## Library boundaries
 
+Place a helper with the library that owns the behavior it implements.
+An existing workaround in the client does not rule out a convenience API
+in that library. Keep client decisions here even when moving them down
+would simplify the caller.
+
 - [ceph-msgr-go](https://github.com/JSYoo5B/ceph-msgr-go) negotiates sessions,
-  carries messages and validates replies. Ask for a protocol change when a
-  request cannot be expressed or a required wire result is inaccessible.
+  carries messages and validates replies. It can expose fields it already
+  decodes, such as unscaled counters in a MON pool statistics reply.
 - [ceph-crush-go](https://github.com/JSYoo5B/ceph-crush-go) decodes OSDMaps
   and computes placement for a supplied epoch. This includes the object hash,
   PG reduction and snapshot metadata encoded in that map.
 - This client selects the map and target, manages request lifetimes and
   decides whether a retry is safe. It resolves pool names, builds commands,
   converts statistics and errors, and owns Go handles and compatibility
-  tests. Use existing raw replies when only the caller's interpretation
-  is missing.
+  tests. For example, RADOS selects the allocation counters based on
+  `PerPool`, combines degraded and misplaced counts and rounds bytes to KiB.
 
 ## Objecter progress
 
