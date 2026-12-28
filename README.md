@@ -5,6 +5,11 @@ This project is in early development. [compat/rados](compat/rados/doc.go)
 supports monitor and manager commands, monitor pings and cluster statistics.
 Its connection implements the [command interfaces](compat/common/commands/interfaces.go).
 
+The same connection can be passed to `NewFromConn` in the administration packages
+for [manager modules](compat/common/admin/manager), [NFS exports](compat/common/admin/nfs),
+[NVMe-oF gateways](compat/common/admin/nvmegw) and the [OSD blocklist](compat/common/admin/osd).
+The caller owns the connection and shuts it down after all users finish.
+
 ## Getting started
 
 Use Go 1.25 or later. Before the first release, install from main.

@@ -55,3 +55,44 @@ func TestPublicErrors(t *testing.T) {
 		t.Fatal("deprecated aliases differ")
 	}
 }
+
+func TestArgumentSources(t *testing.T) {
+	c, err := NewConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ParseConfigArgv(nil); err != ErrEmptyArgument {
+		t.Fatal(err)
+	}
+	if err := new(Conn).ParseConfigArgv([]string{"program"}); err != ErrNotConnected {
+		t.Fatal(err)
+	}
+	if err := c.ParseConfigArgv([]string{"program", "--mon-host", "first", "--key=abc=="}); err != nil {
+		t.Fatal(err)
+	}
+	assert := func(name, want string) {
+		t.Helper()
+		if v, err := c.GetConfigOption(name); err != nil || v != want {
+			t.Errorf("unexpected %s value or error: %v", name, err)
+		}
+	}
+	assert("key", "abc==")
+	assert("mon_host", "first")
+	t.Setenv("CEPH_ARGS", "--mon_host=second   -m third")
+	if err := c.ParseDefaultConfigEnv(); err != nil {
+		t.Fatal(err)
+	}
+	assert("mon_host", "third")
+	for _, args := range [][]string{{"--mon-host=new", "--key"}, {"--key", "--mon-host=bad"}, {"--key", "x", "--unsupported=x"}, {"--key=abc\x00"}, {"positional"}} {
+		if err := c.ParseCmdLineArgs(args); err == nil {
+			t.Error("invalid arguments accepted")
+		}
+		assert("mon_host", "third")
+		assert("key", "abc==")
+	}
+	if err := c.ParseCmdLineArgs([]string{"-m", "last", "--", "--key=ignored"}); err != nil {
+		t.Fatal(err)
+	}
+	assert("mon_host", "last")
+	assert("key", "abc==")
+}
