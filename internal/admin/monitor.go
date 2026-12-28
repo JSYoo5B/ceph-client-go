@@ -18,6 +18,24 @@ func Query(m monitor, args map[string]string, out any) error {
 		return err
 	}
 	body, status, err := m.MonCommand(data)
+	return decode(body, status, err, out)
+}
+
+type manager interface {
+	MgrCommand([][]byte) ([]byte, string, error)
+}
+
+// Manager submits a manager request with the same reply contract as Query.
+func Manager(m manager, args map[string]string, out any) error {
+	data, err := json.Marshal(args)
+	if err != nil {
+		return err
+	}
+	body, status, err := m.MgrCommand([][]byte{data})
+	return decode(body, status, err, out)
+}
+
+func decode(body []byte, status string, err error, out any) error {
 	if err != nil {
 		if status != "" {
 			return fmt.Errorf("%w: %q", err, status)
