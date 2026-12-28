@@ -104,10 +104,13 @@ default release tags. It does not build or link go-ceph.
 go run ./internal/cmd/compatcheck -list /path/to/go-ceph
 ```
 
-Omit `-list` for package totals. The counts include package-level types,
+Omit `-list` to hide individual names. The counts include package-level types,
 functions, variables, constants and explicitly declared methods on exported
-types. They exclude fields, promoted methods and interface members. A name
-match does not verify signatures or behavior.
+types. They exclude fields, promoted methods and interface members. The scanner
+also compares the syntax of matched function and method signatures, ignoring
+parameter names and normalizing import paths. It reports differences even
+without `-list`. It does not resolve type aliases, check constant values or
+verify behavior.
 
 ## Integration tests
 

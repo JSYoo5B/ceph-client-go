@@ -37,8 +37,46 @@ func TestScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := symbols{"type Conn": true, "method Conn.Connect": true, "func NewConn": true, "const A": true, "const B": true, "var X": true, "type Linux": true}
+	want := symbols{"type Conn": "", "method Conn.Connect": "(*Conn) func()", "func NewConn": "func()", "const A": "", "const B": "", "var X": "", "type Linux": ""}
 	if len(got) != 1 || !maps.Equal(got["rados"], want) {
 		t.Fatal(got)
+	}
+}
+
+func TestSignature(t *testing.T) {
+	root := t.TempDir()
+	for dir, src := range map[string]string{
+		"ref": `import r "github.com/ceph/go-ceph/rados"
+func (a *A) Call(x,y int, cb func(id string) error, conns ...*r.Conn) (ok bool,err error)`,
+		"match": `import "github.com/JSYoo5B/ceph-client-go/compat/rados"
+func (*A) Call(int,int,func(string)error,...*rados.Conn)(bool,error)`,
+		"receiver": `import "github.com/ceph/go-ceph/rados"
+func (A) Call(int,int,func(string)error,...*rados.Conn)(bool,error)`,
+		"variadic": `import "github.com/ceph/go-ceph/rados"
+func (*A) Call(int,int,func(string)error,[]*rados.Conn)(bool,error)`,
+		"foreign": `import "example.org/rados"
+func (*A) Call(int,int,func(string)error,...*rados.Conn)(bool,error)`,
+	} {
+		p := filepath.Join(root, dir)
+		if err := os.Mkdir(p, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "api.go"), []byte("package api\n"+src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sets, err := scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "method A.Call"
+	want := sets["ref"][key]
+	if want == "" || sets["match"][key] != want {
+		t.Fatal(sets)
+	}
+	for _, dir := range []string{"receiver", "variadic", "foreign"} {
+		if got := sets[dir][key]; got == "" || got == want {
+			t.Errorf("%s: %q", dir, got)
+		}
 	}
 }

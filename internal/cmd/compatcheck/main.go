@@ -1,4 +1,4 @@
-// Command compatcheck compares exported declaration names without linking Ceph.
+// Command compatcheck compares exported declaration names and function signatures without linking Ceph.
 package main
 
 import (
@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-type symbols map[string]bool
+type symbols map[string]string
 
 func receiver(expr ast.Expr) string {
 	switch e := expr.(type) {
@@ -47,18 +47,18 @@ func collect(file *ast.File, names symbols) {
 				}
 				name = "method " + r + "." + d.Name.Name
 			}
-			names[name] = true
+			names[name] = signature(file, d)
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {
 				switch s := spec.(type) {
 				case *ast.TypeSpec:
 					if s.Name.IsExported() {
-						names["type "+s.Name.Name] = true
+						names["type "+s.Name.Name] = ""
 					}
 				case *ast.ValueSpec:
 					for _, id := range s.Names {
 						if id.IsExported() {
-							names[d.Tok.String()+" "+id.Name] = true
+							names[d.Tok.String()+" "+id.Name] = ""
 						}
 					}
 				}
@@ -122,7 +122,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	var matched, total int
+	var matched, total, checked, mismatches int
 	for _, pkg := range slices.Sorted(maps.Keys(upstream)) {
 		names := upstream[pkg]
 		if len(names) == 0 {
@@ -131,7 +131,14 @@ func main() {
 		count := 0
 		for _, name := range slices.Sorted(maps.Keys(names)) {
 			state := "missing"
-			if local[pkg][name] {
+			if actual, ok := local[pkg][name]; ok {
+				if expected := names[name]; expected != "" {
+					checked++
+					if actual != expected {
+						mismatches++
+						fmt.Printf("signature %s %s: want %s, got %s\n", pkg, name, expected, actual)
+					}
+				}
 				count++
 				state = "present"
 			}
@@ -147,4 +154,5 @@ func main() {
 		log.Fatal("no reference names found")
 	}
 	fmt.Printf("Matching names: %d / %d\n", matched, total)
+	fmt.Printf("Function and method signatures: %d checked, %d differences\n", checked, mismatches)
 }
