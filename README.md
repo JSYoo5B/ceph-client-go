@@ -18,6 +18,11 @@ The caller owns the connection and shuts it down after all users finish.
 The [command builder](compat/common/commands/builder) can query a monitor
 or manager for command descriptions, match a prefix and encode typed arguments.
 
+[RGW Admin](compat/rgw/admin) uses HTTP independently of RADOS. Pass a gateway
+URL without the `/admin` suffix, an access key, a secret key and an optional
+HTTP client to `admin.New`. Each operation accepts a context. Use HTTPS and
+keep request URLs and response bodies out of logs.
+
 ## Getting started
 
 Use Go 1.25 or later. Before the first release, install from main.
@@ -107,11 +112,13 @@ match does not verify signatures or behavior.
 The separate [integration module](integration/cluster_test.go) needs Go 1.26
 or later and a Linux Docker host that can reach container bridge addresses.
 It starts an isolated Tentacle v20.2.4 cluster with a monitor, manager, OSD
-and CephFS. It does not use credentials from an existing cluster.
+and CephFS. A separate gateway test checks user and quota changes with a
+read-only identity and a user administrator. Neither test uses credentials
+from an existing cluster.
 
 ```sh
 cd integration
-go test -count=1 -timeout 6m -v .
+go test -count=1 -timeout 10m -v .
 ```
 
 The test creates resources inside the disposable cluster. It checks monitor

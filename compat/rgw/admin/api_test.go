@@ -82,3 +82,14 @@ func TestAccountLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRelativeEndpointForCustomClient(t *testing.T) {
+	g := &gateway{code: 200, body: "{}"}
+	a, err := admin.New("127.0.0.1", "example", "sample", g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.GetInfo(t.Context()); err != nil || g.req.URL.Path != "127.0.0.1/admin/info" {
+		t.Fatal(err)
+	}
+}
