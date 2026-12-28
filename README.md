@@ -1,8 +1,9 @@
 # ceph-client-go
 
 Connect to Ceph from Go without cgo, librados or a local Ceph installation.
-This project is in early development. The first usable path is a monitor
-command through [compat/rados](compat/rados/doc.go).
+This project is in early development. [compat/rados](compat/rados/doc.go)
+supports monitor and manager commands, monitor pings and cluster statistics.
+Its connection implements the [command interfaces](compat/common/commands/interfaces.go).
 
 ## Getting started
 

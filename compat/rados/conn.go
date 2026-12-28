@@ -14,6 +14,16 @@ import (
 // connectTimeout is the default of the Ceph option client_mount_timeout.
 const connectTimeout = 300 * time.Second
 
+type session interface {
+	Close() error
+	MonCommand(context.Context, ceph.Command) (ceph.Result, error)
+	MgrCommand(context.Context, ceph.Command) (ceph.Result, error)
+	MonTellTo(context.Context, string, ceph.Command) (ceph.Result, error)
+	PingMonitor(context.Context, string) ([]byte, error)
+	Snapshot() control.State
+	Statfs(context.Context, *int64) (control.StatfsResult, error)
+}
+
 // Conn is a connection handle to a Ceph cluster. Its methods may be called
 // from several goroutines. Call Shutdown when the handle is no longer needed.
 type Conn struct {
@@ -22,7 +32,7 @@ type Conn struct {
 
 	mu      sync.Mutex
 	options map[string]string
-	client  *control.Client // nil unless connected
+	client  session // nil unless connected
 }
 
 // NewConn creates a new connection object for client.admin.
@@ -128,7 +138,7 @@ func (c *Conn) Shutdown() {
 	}
 }
 
-func (c *Conn) connected() (*control.Client, error) {
+func (c *Conn) connected() (session, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.client == nil {
