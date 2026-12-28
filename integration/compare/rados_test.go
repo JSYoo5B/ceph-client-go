@@ -205,4 +205,35 @@ func TestRADOS(t *testing.T) {
 			expectCode(t, err, -2)
 		})
 	}
+
+	goIO.SetNamespace("snap")
+	nativeIO.SetNamespace("snap")
+	check(t, goIO.WriteFull("object", []byte("before")))
+	expectRead(t, nativeIO, 0, []byte("before"))
+	version, err := goIO.GetLastVersion()
+	check(t, err)
+	refVersion, err := nativeIO.GetLastVersion()
+	check(t, err)
+	if version == 0 || version != refVersion {
+		t.Fatalf("versions %d %d", version, refVersion)
+	}
+	check(t, goIO.CreateSnap("point"))
+	check(t, ref.WaitForLatestOSDMap())
+	id, err := goIO.LookupSnap("point")
+	check(t, err)
+	nativeID, err := nativeIO.LookupSnap("point")
+	check(t, err)
+	if uint64(id) != uint64(nativeID) {
+		t.Fatal("snapshot ID mismatch")
+	}
+	check(t, nativeIO.WriteFull("object", []byte("after")))
+	check(t, goIO.SetReadSnap(id))
+	expectRead(t, goIO, 0, []byte("before"))
+	expectCode(t, goIO.WriteFull("object", []byte("ignored")), -30)
+	check(t, goIO.SetReadSnap(compat.SnapHead))
+	expectRead(t, goIO, 0, []byte("after"))
+	check(t, goIO.RollbackSnap("object", "point"))
+	expectRead(t, nativeIO, 0, []byte("before"))
+	check(t, nativeIO.RemoveSnap("point"))
+	check(t, goIO.Delete("object"))
 }

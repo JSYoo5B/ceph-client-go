@@ -8,6 +8,7 @@ import (
 
 	"github.com/JSYoo5B/ceph-crush-go/osdmap"
 	"github.com/JSYoo5B/ceph-crush-go/placement"
+	cephosd "github.com/JSYoo5B/ceph-msgr-go/ceph/osd"
 	"github.com/JSYoo5B/ceph-msgr-go/client/control"
 	"github.com/JSYoo5B/ceph-msgr-go/client/osd"
 )
@@ -65,14 +66,33 @@ func Object(loc placement.Locator, name string) osd.Object {
 // a reply. A lost reply can mean a completed mutation and is never replayed.
 // The caller must keep the operation's buffers unchanged until Do returns.
 func (e *Engine) Do(ctx context.Context, loc placement.Locator, name string, op osd.Operation) (osd.OperationResult, error) {
-	var zero osd.OperationResult
+	reply, err := e.Execute(ctx, loc, name, 0, op)
+	if err != nil {
+		return osd.OperationResult{}, err
+	}
+	return reply.Operations[0], nil
+}
+
+// ErrReadOnly reports a mutation attempted while reading a snapshot.
+var ErrReadOnly = errors.New("objecter: snapshot is read-only")
+
+// Execute is like Do but selects a read snapshot and returns the full OSD
+// reply, including UserVersion. Zero or cephosd.NoSnap selects the head.
+func (e *Engine) Execute(ctx context.Context, loc placement.Locator, name string, snap uint64, op osd.Operation) (osd.Reply, error) {
+	var zero osd.Reply
 	var write bool
 	switch op.Code {
-	case osd.WriteFull, osd.Write, osd.Delete, osd.Create, osd.Append, osd.Truncate, osd.SetXattr, osd.RemoveXattr, osd.SetOmapValues, osd.RemoveOmapKeys, osd.ClearOmap, osd.SetAllocHint:
+	case osd.WriteFull, osd.Write, osd.Delete, osd.Create, osd.Append, osd.Truncate, osd.SetXattr, osd.RemoveXattr, osd.SetOmapValues, osd.RemoveOmapKeys, osd.ClearOmap, osd.SetAllocHint, osd.Rollback:
 		write = true
 	case osd.Read, osd.Stat, osd.GetXattr, osd.GetXattrs, osd.GetOmapValues:
 	default:
 		return zero, ErrUnsupported
+	}
+	if snap == cephosd.NoSnap {
+		snap = 0
+	}
+	if write && snap != 0 {
+		return zero, ErrReadOnly
 	}
 	s, err := e.Latest(ctx)
 	if err != nil {
@@ -122,7 +142,7 @@ func (e *Engine) Do(ctx context.Context, loc placement.Locator, name string, op 
 	if err != nil {
 		return zero, err
 	}
-	req := osd.Request{MapEpoch: m.Epoch, Object: Object(loc, name), Operations: []osd.Operation{op}}
+	req := osd.Request{ReadSnapshot: snap, MapEpoch: m.Epoch, Object: Object(loc, name), Operations: []osd.Operation{op}}
 	req.Placement = &osd.Placement{PG: osd.PG{Pool: uint64(loc.Pool), Seed: m.PG.Seed}, Primary: int32(m.ActingPrimary)}
 	if write {
 		now := time.Now()
@@ -130,14 +150,14 @@ func (e *Engine) Do(ctx context.Context, loc placement.Locator, name string, op 
 	}
 	reply, err := conn.Request(ctx, req)
 	if err != nil {
-		return zero, err
+		return reply, err
 	}
 	if len(reply.Operations) != 1 || reply.Operations[0].Code != op.Code {
 		return zero, errors.New("objecter: unexpected operation reply")
 	}
 	result := reply.Operations[0]
 	if result.Result < 0 {
-		return zero, &osd.Error{Code: result.Result}
+		return reply, &osd.Error{Code: result.Result}
 	}
-	return result, nil
+	return reply, nil
 }

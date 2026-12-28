@@ -8,6 +8,8 @@ import (
 
 	"github.com/JSYoo5B/ceph-client-go/internal/errutil"
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
+	cephosd "github.com/JSYoo5B/ceph-msgr-go/ceph/osd"
+	"github.com/JSYoo5B/ceph-msgr-go/client/osd"
 )
 
 // SnapID identifies a RADOS snapshot in one pool.
@@ -130,4 +132,31 @@ func (io *IOContext) GetSnapStamp(id SnapID) (time.Time, error) {
 		return epoch, getError(-errutil.EIO)
 	}
 	return epoch, ErrNotFound
+}
+
+// SnapHead restores reads from the current object.
+const SnapHead = SnapID(cephosd.NoSnap)
+
+// SetReadSnap selects a snapshot for subsequent reads. Select SnapHead before writing.
+func (io *IOContext) SetReadSnap(id SnapID) error {
+	if io == nil {
+		return ErrInvalidIOContext
+	}
+	io.mu.Lock()
+	defer io.mu.Unlock()
+	if io.client == nil {
+		return ErrInvalidIOContext
+	}
+	io.readSnap = id
+	return nil
+}
+
+// RollbackSnap restores a single object from a named pool snapshot.
+func (io *IOContext) RollbackSnap(oid, snapName string) error {
+	id, err := io.LookupSnap(snapName)
+	if err != nil {
+		return err
+	}
+	_, err = io.submit(oid, osd.Operation{Code: osd.Rollback, Snapshot: uint64(id)})
+	return err
 }

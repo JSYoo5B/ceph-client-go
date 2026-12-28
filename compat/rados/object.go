@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/JSYoo5B/ceph-client-go/internal/errutil"
+	"github.com/JSYoo5B/ceph-client-go/objecter"
 	"github.com/JSYoo5B/ceph-crush-go/placement"
 	"github.com/JSYoo5B/ceph-msgr-go/client/osd"
 )
@@ -33,6 +34,7 @@ func (io *IOContext) submit(name string, op osd.Operation) ([]byte, error) {
 	}
 	io.mu.RLock()
 	s, ok := io.client.(*clusterSession)
+	snap := io.readSnap
 	loc := placement.Locator{Pool: placement.PoolID(io.pool), Namespace: io.namespace, Key: io.locator}
 	io.mu.RUnlock()
 	if !ok {
@@ -43,17 +45,23 @@ func (io *IOContext) submit(name string, op osd.Operation) ([]byte, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
-	r, err := s.objects.Do(ctx, loc, name, op)
+	r, err := s.objects.Execute(ctx, loc, name, uint64(snap), op)
 	if err != nil {
 		if e, ok := err.(*osd.Error); ok {
 			return nil, getError(int(e.Code))
+		}
+		if errors.Is(err, objecter.ErrReadOnly) {
+			return nil, getError(-errutil.EROFS)
 		}
 		if errors.Is(err, placement.ErrNoPool) {
 			return nil, ErrNotFound
 		}
 		return nil, convertError(err)
 	}
-	return r.Data, nil
+	io.mu.Lock()
+	io.version = r.UserVersion
+	io.mu.Unlock()
+	return r.Operations[0].Data, nil
 }
 
 // WriteFull replaces the entire object.
@@ -152,4 +160,17 @@ func (io *IOContext) Truncate(oid string, size uint64) error {
 func (io *IOContext) SetAllocationHint(oid string, expectedObjectSize, expectedWriteSize uint64, flags AllocHintFlags) error {
 	_, err := io.submit(oid, osd.Operation{Code: osd.SetAllocHint, Flags: osd.FailOK, AllocHint: osd.AllocHint{ExpectedObjectSize: expectedObjectSize, ExpectedWriteSize: expectedWriteSize, Flags: osd.AllocHintFlags(flags)}})
 	return err
+}
+
+// GetLastVersion returns the user version from the last successful object reply.
+func (io *IOContext) GetLastVersion() (uint64, error) {
+	if io == nil {
+		return 0, ErrInvalidIOContext
+	}
+	io.mu.RLock()
+	defer io.mu.RUnlock()
+	if io.client == nil {
+		return 0, ErrInvalidIOContext
+	}
+	return io.version, nil
 }

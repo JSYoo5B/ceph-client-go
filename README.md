@@ -110,7 +110,10 @@ production cluster's CRUSH map to accommodate this client.
 For go-ceph callers, `IOContext` supports `Create`, `WriteFull`, `Write`,
 `Append`, `Truncate`, `Read`, `Stat` and `Delete` with namespace and locator
 selection. Make sure the identity has access to `osd lspools`, `osd getmap`
-and the target pool. Object calls use a five-minute deadline.
+and the target pool. Use `SetReadSnap` to read a pool snapshot and select
+`SnapHead` before writing. `RollbackSnap` restores one object from a named
+snapshot. `GetLastVersion` reports the version on the last successful object
+reply. Object calls use a five-minute deadline.
 `WaitForLatestOSDMap` refreshes the local snapshot.
 
 Extended attributes support `SetXattr`, `GetXattr`, `ListXattrs` and `RmXattr`.
@@ -194,7 +197,8 @@ CGO_ENABLED=1 go test -count=1 -timeout 6m -v .
 Both clients connect to the same disposable three-OSD Tentacle cluster.
 Each writes objects that the other reads and modifies. The test checks pool
 identity, binary contents, partial reads, EOF, truncation, stat results,
-binary and empty attributes, short buffers, OMAP pagination and error codes.
+binary and empty attributes, short buffers, OMAP pagination, object versions,
+snapshot reads, rollback and error codes.
 It uses straw buckets and explicitly requests Cephx AES keys so
 Squid librados 19.2.3 can read the fixture keyring. The ordinary Objecter
 test keeps the Tentacle default key type.

@@ -18,6 +18,8 @@ type IOContext struct {
 	pool      int64
 	namespace string
 	locator   string
+	readSnap  SnapID
+	version   uint64
 }
 
 // OpenIOContext resolves a pool with osd lspools. Reconnecting the Conn does
