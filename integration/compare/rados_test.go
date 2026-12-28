@@ -89,12 +89,7 @@ func TestRADOS(t *testing.T) {
 	check(t, err)
 	ref, err := native.NewConn()
 	check(t, err)
-	for _, c := range []connection{pure, ref} {
-		check(t, c.SetConfigOption("mon_host", hosts))
-		check(t, c.SetConfigOption("keyring", path))
-		check(t, c.Connect())
-		t.Cleanup(c.Shutdown)
-	}
+	connect(t, hosts, path, pure, ref)
 	a, err := pure.GetFSID()
 	check(t, err)
 	b, err := ref.GetFSID()
@@ -208,61 +203,155 @@ func TestRADOS(t *testing.T) {
 		})
 	}
 
-	goIO.SetNamespace("snap")
-	nativeIO.SetNamespace("snap")
-	check(t, goIO.WriteFull("object", []byte("before")))
-	expectRead(t, nativeIO, 0, []byte("before"))
-	version, err := goIO.GetLastVersion()
-	check(t, err)
-	refVersion, err := nativeIO.GetLastVersion()
-	check(t, err)
-	if version == 0 || version != refVersion {
-		t.Fatalf("versions %d %d", version, refVersion)
-	}
-	check(t, goIO.CreateSnap("point"))
-	check(t, ref.WaitForLatestOSDMap())
-	id, err := goIO.LookupSnap("point")
-	check(t, err)
-	nativeID, err := nativeIO.LookupSnap("point")
-	check(t, err)
-	if uint64(id) != uint64(nativeID) {
-		t.Fatal("snapshot ID mismatch")
-	}
-	check(t, nativeIO.WriteFull("object", []byte("after")))
-	check(t, goIO.SetReadSnap(id))
-	expectRead(t, goIO, 0, []byte("before"))
-	expectCode(t, goIO.WriteFull("object", []byte("ignored")), -30)
-	check(t, goIO.SetReadSnap(compat.SnapHead))
-	expectRead(t, goIO, 0, []byte("after"))
-	check(t, goIO.RollbackSnap("object", "point"))
-	expectRead(t, nativeIO, 0, []byte("before"))
-	check(t, nativeIO.RemoveSnap("point"))
-	check(t, goIO.Delete("object"))
-
-	pg := fmt.Sprintf("%d.0", goIO.GetPoolID())
-	query := [][]byte{[]byte(fmt.Sprintf(`{"prefix":"query","pgid":"%s","format":"json"}`, pg))}
-	versionCmd := [][]byte{[]byte(`{"prefix":"version","format":"json"}`)}
-	for _, target := range []interface {
-		OsdCommand(int, [][]byte) ([]byte, string, error)
-		PGCommand([]byte, [][]byte) ([]byte, string, error)
-	}{pure, ref} {
-		data, _, err := target.OsdCommand(0, versionCmd)
+	t.Run("Snapshot", func(t *testing.T) {
+		goIO.SetLocator("")
+		nativeIO.SetLocator("")
+		goIO.SetNamespace("snap")
+		nativeIO.SetNamespace("snap")
+		check(t, goIO.WriteFull("object", []byte("before")))
+		expectRead(t, nativeIO, 0, []byte("before"))
+		version, err := goIO.GetLastVersion()
 		check(t, err)
-		var v struct{ Version string }
-		check(t, json.Unmarshal(data, &v))
-		if v.Version == "" {
-			t.Fatal("missing daemon version")
+		refVersion, err := nativeIO.GetLastVersion()
+		check(t, err)
+		if version == 0 || version != refVersion {
+			t.Fatalf("versions %d %d", version, refVersion)
 		}
-		data, _, err = target.PGCommand([]byte(pg), query)
+		check(t, goIO.CreateSnap("point"))
+		check(t, ref.WaitForLatestOSDMap())
+		id, err := goIO.LookupSnap("point")
 		check(t, err)
-		var result struct {
-			Info struct {
-				PG string `json:"pgid"`
+		nativeID, err := nativeIO.LookupSnap("point")
+		check(t, err)
+		if uint64(id) != uint64(nativeID) {
+			t.Fatal("snapshot ID mismatch")
+		}
+		check(t, nativeIO.WriteFull("object", []byte("after")))
+		check(t, goIO.SetReadSnap(id))
+		expectRead(t, goIO, 0, []byte("before"))
+		expectCode(t, goIO.WriteFull("object", []byte("ignored")), -30)
+		check(t, goIO.SetReadSnap(compat.SnapHead))
+		expectRead(t, goIO, 0, []byte("after"))
+		check(t, goIO.RollbackSnap("object", "point"))
+		expectRead(t, nativeIO, 0, []byte("before"))
+		check(t, nativeIO.RemoveSnap("point"))
+		check(t, goIO.Delete("object"))
+
+	})
+	t.Run("Commands", func(t *testing.T) {
+		var version string
+		pg := fmt.Sprintf("%d.0", goIO.GetPoolID())
+		query := [][]byte{[]byte(fmt.Sprintf(`{"prefix":"query","pgid":"%s","format":"json"}`, pg))}
+		versionCmd := [][]byte{[]byte(`{"prefix":"version","format":"json"}`)}
+		for _, target := range []interface {
+			OsdCommand(int, [][]byte) ([]byte, string, error)
+			PGCommand([]byte, [][]byte) ([]byte, string, error)
+		}{pure, ref} {
+			data, _, err := target.OsdCommand(0, versionCmd)
+			check(t, err)
+			var v struct{ Version string }
+			check(t, json.Unmarshal(data, &v))
+			if v.Version == "" {
+				t.Fatal("missing daemon version")
+			}
+			if version != "" && version != v.Version {
+				t.Fatalf("different daemon versions %q, %q", version, v.Version)
+			}
+			version = v.Version
+			data, _, err = target.PGCommand([]byte(pg), query)
+			check(t, err)
+			var result struct {
+				Info struct {
+					PG string `json:"pgid"`
+				}
+			}
+			check(t, json.Unmarshal(data, &result))
+			if result.Info.PG != pg {
+				t.Fatalf("query returned %q, want %q", result.Info.PG, pg)
 			}
 		}
-		check(t, json.Unmarshal(data, &result))
-		if result.Info.PG != pg {
-			t.Fatalf("query returned %q, want %q", result.Info.PG, pg)
+
+	})
+	t.Run("ReadOnly", func(t *testing.T) {
+		reader, err := cluster.CreateClient(ctx, "reader", ceph.ClientCaps{Mon: "allow r", OSD: "allow r pool=compare"})
+		check(t, err)
+		cfg, err := reader.ConnectionConfig()
+		check(t, err)
+		keyring := filepath.Join(t.TempDir(), "reader.keyring")
+		check(t, os.WriteFile(keyring, cfg.Keyring, 0600))
+		goConn, err := compat.NewConnWithUser("reader")
+		check(t, err)
+		nativeConn, err := native.NewConnWithUser("reader")
+		check(t, err)
+		connect(t, hosts, keyring, goConn, nativeConn)
+		goReader, err := goConn.OpenIOContext(pool)
+		check(t, err)
+		t.Cleanup(goReader.Destroy)
+		nativeReader, err := nativeConn.OpenIOContext(pool)
+		check(t, err)
+		t.Cleanup(nativeReader.Destroy)
+		goIO.SetNamespace("")
+		goIO.SetLocator("")
+		nativeIO.SetNamespace("")
+		nativeIO.SetLocator("")
+		original := []byte("original")
+		check(t, nativeIO.WriteFull("object", original))
+		for _, r := range []objects{nativeReader, goReader} {
+			expectRead(t, r, 0, original)
+			expectCode(t, r.WriteFull("object", []byte("denied")), -1)
+			expectCode(t, r.Delete("object"), -1)
+			expectRead(t, goIO, 0, original)
+			expectRead(t, nativeIO, 0, original)
 		}
+		check(t, goIO.Delete("object"))
+	})
+	t.Run("PoolAlignment", func(t *testing.T) {
+		compareAlignment(t, goIO, nativeIO, false)
+		_, err := cluster.Ceph(ctx, "osd", "erasure-code-profile", "set", "compare-ec", "k=2", "m=1", "crush-failure-domain=osd")
+		check(t, err)
+		_, err = cluster.Ceph(ctx, "osd", "pool", "create", "compare-ec", "8", "8", "erasure", "compare-ec")
+		check(t, err)
+		check(t, ref.WaitForLatestOSDMap())
+		ec, err := pure.OpenIOContext("compare-ec")
+		check(t, err)
+		defer ec.Destroy()
+		n, err := ref.OpenIOContext("compare-ec")
+		check(t, err)
+		defer n.Destroy()
+		compareAlignment(t, ec, n, true)
+		_, err = cluster.Ceph(ctx, "osd", "pool", "set", "compare-ec", "allow_ec_overwrites", "true")
+		check(t, err)
+		check(t, ref.WaitForLatestOSDMap())
+		compareAlignment(t, ec, n, false)
+	})
+}
+
+type layout interface {
+	Alignment() (uint64, error)
+	RequiresAlignment() (bool, error)
+}
+
+func compareAlignment(t *testing.T, a, b layout, want bool) {
+	t.Helper()
+	x, err := a.Alignment()
+	check(t, err)
+	y, err := b.Alignment()
+	check(t, err)
+	p, err := a.RequiresAlignment()
+	check(t, err)
+	q, err := b.RequiresAlignment()
+	check(t, err)
+	if x != y || p != q || p != want || want && x == 0 {
+		t.Fatalf("alignment: Go (%d, %t), native (%d, %t), want required=%t", x, p, y, q, want)
+	}
+}
+
+func connect(t *testing.T, hosts, path string, clients ...connection) {
+	t.Helper()
+	for _, c := range clients {
+		check(t, c.SetConfigOption("mon_host", hosts))
+		check(t, c.SetConfigOption("keyring", path))
+		check(t, c.Connect())
+		t.Cleanup(c.Shutdown)
 	}
 }

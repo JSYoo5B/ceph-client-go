@@ -198,7 +198,10 @@ Both clients connect to the same disposable three-OSD Tentacle cluster.
 Each writes objects that the other reads and modifies. The test checks pool
 identity, binary contents, partial reads, EOF, truncation, stat results,
 binary and empty attributes, short buffers, OMAP pagination, object versions,
-snapshot reads, rollback and error codes.
+snapshot reads, rollback and error codes. It checks that a read-only client
+cannot change an object and compares `Alignment` and `RequiresAlignment`
+before and after enabling overwrites on an erasure-coded pool. These two
+metadata queries do not require EC object I/O.
 It uses straw buckets and explicitly requests Cephx AES keys so
 Squid librados 19.2.3 can read the fixture keyring. The ordinary Objecter
 test keeps the Tentacle default key type.

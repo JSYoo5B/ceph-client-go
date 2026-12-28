@@ -46,3 +46,13 @@ func TestReadSnapshotState(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInvalidPoolLayout(t *testing.T) {
+	io := new(IOContext)
+	if n, err := io.Alignment(); n != 0 || err != ErrInvalidIOContext {
+		t.Fatal(n, err)
+	}
+	if required, err := io.RequiresAlignment(); required || err != ErrInvalidIOContext {
+		t.Fatal(required, err)
+	}
+}
