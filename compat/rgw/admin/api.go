@@ -48,7 +48,7 @@ var (
 )
 
 // New creates a gateway client. The endpoint excludes /admin. A nil client
-// selects a three-second timeout and refuses redirects.
+// selects a three-second timeout and refuses redirects. A bare host uses HTTPS.
 func New(endpoint, accessKey, secretKey string, client HTTPClient) (*API, error) {
 	switch {
 	case endpoint == "":
@@ -94,7 +94,11 @@ func (a *API) call(ctx context.Context, method, path string, q url.Values) ([]by
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	base, err := url.Parse(a.Endpoint)
+	endpoint := a.Endpoint
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "https://" + endpoint
+	}
+	base, err := url.Parse(endpoint)
 	if err != nil || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (base.Scheme != "http" && base.Scheme != "https") {
 		return nil, ErrInvalidArgument
 	}
