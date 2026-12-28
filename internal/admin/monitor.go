@@ -3,8 +3,6 @@ package admin
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 )
 
 type monitor interface {
@@ -36,20 +34,9 @@ func Manager(m manager, args map[string]string, out any) error {
 }
 
 func decode(body []byte, status string, err error, out any) error {
-	if err != nil {
-		if status != "" {
-			return fmt.Errorf("%w: %q", err, status)
-		}
-		return err
+	r := Reply(body, status, err)
+	if out == nil {
+		return r.NoData().End()
 	}
-	if status != "" {
-		return fmt.Errorf("response status not empty: %q", status)
-	}
-	if out != nil {
-		return json.Unmarshal(body, out)
-	}
-	if len(body) != 0 {
-		return errors.New("response body not empty")
-	}
-	return nil
+	return r.NoStatus().Unmarshal(out).End()
 }
