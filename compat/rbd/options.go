@@ -72,7 +72,11 @@ func (k ImageOption) isString() bool {
 }
 
 func optionError(code int, action string, k ImageOption) error {
-	return fmt.Errorf("%w, could not %s option %d", errutil.GetError("rbd", -code), action, k)
+	err := errutil.GetError("rbd", -code)
+	if code == errutil.ENOENT {
+		err = ErrNotFound
+	}
+	return fmt.Errorf("%w, could not %s option %d", err, action, k)
 }
 
 // SetString sets a journal or data pool name up to the first NUL byte.
@@ -113,8 +117,8 @@ func (o *ImageOptions) GetString(k ImageOption) (string, error) {
 	}
 	s := v.(string)
 	if len(s) >= 1<<18 {
-		return "", optionError(7, "get", k)
-	} // Linux E2BIG
+		return "", optionError(errutil.E2BIG, "get", k)
+	}
 	return s, nil
 }
 

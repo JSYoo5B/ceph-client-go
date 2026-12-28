@@ -16,6 +16,11 @@ for [manager modules](compat/common/admin/manager), [NFS exports](compat/common/
 The caller owns the connection and shuts it down after all users finish.
 [compat/rbd](compat/rbd) supports image options and feature mask conversion.
 Image I/O is still under development.
+[compat/cephfs](compat/cephfs) provides metadata types and user credentials.
+Mounts and file I/O are still planned.
+
+[compat/common/log](compat/common/log) accepts optional warning and debug
+handlers for RADOS shutdown diagnostics. Both are silent by default.
 
 The [command builder](compat/common/commands/builder) can query a monitor
 or manager for command descriptions, match a prefix and encode typed arguments.
