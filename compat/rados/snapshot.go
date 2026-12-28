@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/JSYoo5B/ceph-client-go/internal/errutil"
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
@@ -13,8 +14,9 @@ import (
 type SnapID uint64
 
 type poolSnapshot struct {
-	ID   SnapID `json:"snapid"`
-	Name string `json:"name"`
+	ID    SnapID `json:"snapid"`
+	Name  string `json:"name"`
+	Stamp string `json:"stamp"`
 }
 
 func (io *IOContext) snapshots(ctx context.Context) ([]poolSnapshot, error) {
@@ -106,4 +108,26 @@ func (io *IOContext) GetSnapName(id SnapID) (string, error) {
 		}
 	}
 	return "", ErrNotFound
+}
+
+// GetSnapStamp returns the creation time at the whole-second precision of
+// librados. A timestamp without a UTC offset cannot identify a unique instant.
+func (io *IOContext) GetSnapStamp(id SnapID) (time.Time, error) {
+	epoch := time.Unix(0, 0)
+	snaps, err := io.snapshots(context.Background())
+	if err != nil {
+		return epoch, err
+	}
+	for _, s := range snaps {
+		if s.ID != id {
+			continue
+		}
+		for _, layout := range []string{"2006-01-02T15:04:05-0700", time.RFC3339Nano} {
+			if stamp, err := time.Parse(layout, s.Stamp); err == nil {
+				return time.Unix(stamp.Unix(), 0), nil
+			}
+		}
+		return epoch, getError(-errutil.EIO)
+	}
+	return epoch, ErrNotFound
 }

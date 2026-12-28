@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
 )
@@ -47,5 +48,24 @@ func TestSnapshotCatalog(t *testing.T) {
 		if _, err := io.ListSnaps(); code(t, err) != -5 {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestSnapStamp(t *testing.T) {
+	s := &snapshotCatalog{}
+	io := &IOContext{client: s, pool: 1}
+	for _, stamp := range []string{"2025-01-01T09:00:00.999999+0900", "2024-12-31T22:00:00-02:00", "2025-01-01T00:00:00Z", "bad"} {
+		s.data = `[{"pool_id":1,"pool_snaps":[{"snapid":7,"name":"a","stamp":"` + stamp + `"}]}]`
+		got, err := io.GetSnapStamp(7)
+		if stamp == "bad" {
+			if code(t, err) != -5 || got != time.Unix(0, 0) {
+				t.Fatal(got, err)
+			}
+		} else if err != nil || got != time.Unix(1735689600, 0) {
+			t.Fatal(got, err)
+		}
+	}
+	if got, err := io.GetSnapStamp(9); err != ErrNotFound || got != time.Unix(0, 0) {
+		t.Fatal(got, err)
 	}
 }

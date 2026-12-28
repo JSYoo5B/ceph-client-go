@@ -183,6 +183,11 @@ func TestTentacle(t *testing.T) {
 		verify(true)
 		id, err := io.LookupSnap("point")
 		check(t, err)
+		stamp, err := io.GetSnapStamp(id)
+		check(t, err)
+		if stamp.Unix() <= 0 || stamp.Nanosecond() != 0 {
+			t.Fatal(stamp)
+		}
 		snap, err := io.GetSnapName(id)
 		check(t, err)
 		ids, err := io.ListSnaps()
