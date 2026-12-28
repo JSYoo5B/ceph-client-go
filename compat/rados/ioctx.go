@@ -71,7 +71,11 @@ func (io *IOContext) GetPoolName() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	entries, err := fetchPools(context.Background(), s)
+	return io.poolName(context.Background(), s)
+}
+
+func (io *IOContext) poolName(ctx context.Context, s session) (string, error) {
+	entries, err := fetchPools(ctx, s)
 	if err != nil {
 		return "", err
 	}

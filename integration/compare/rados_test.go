@@ -305,6 +305,30 @@ func TestRADOS(t *testing.T) {
 		}
 		check(t, goIO.Delete("object"))
 	})
+	t.Run("PoolStats", func(t *testing.T) {
+		before, err := nativeIO.GetPoolStats()
+		check(t, err)
+		data := bytes.Repeat([]byte("stats"), 1025)
+		check(t, nativeIO.WriteFull("statistics", data))
+		defer func() { check(t, nativeIO.Delete("statistics")) }()
+		_, err = nativeIO.Read("statistics", make([]byte, len(data)), 0)
+		check(t, err)
+		deadline := time.Now().Add(60 * time.Second)
+		for {
+			want, err := nativeIO.GetPoolStats()
+			check(t, err)
+			got, err := goIO.GetPoolStats()
+			check(t, err)
+			if got.Num_objects > 0 && got.Num_bytes > 0 && got.Num_wr > before.Num_wr &&
+				got.Num_rd > before.Num_rd && got == compat.PoolStat(want) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("pool stats: got %+v, native %+v", got, want)
+			}
+			time.Sleep(time.Second)
+		}
+	})
 	t.Run("PoolAlignment", func(t *testing.T) {
 		compareAlignment(t, goIO, nativeIO, false)
 		_, err := cluster.Ceph(ctx, "osd", "erasure-code-profile", "set", "compare-ec", "k=2", "m=1", "crush-failure-domain=osd")

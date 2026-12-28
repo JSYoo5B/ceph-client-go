@@ -8,7 +8,9 @@ require permission to run `osd lspools`. `MakePool` also requires `osd pool crea
 and uses monitor defaults. It rejects existing names at lookup, but concurrent
 creators can both receive success.
 
-`OpenIOContext` binds the numeric pool ID to the current session. Named pool
+`OpenIOContext` binds the numeric pool ID to the current session.
+`GetPoolStats` reports pool-wide counters, including allocated bytes and
+read and write counts. Monitor reports can lag object I/O. Named pool
 snapshots use monitor pool operations. A successful reply acknowledges the
 monitor change. OSDs may still be catching up. Snapshot queries require
 `osd pool ls detail`. Destroy the handle when done.
@@ -199,7 +201,8 @@ Each writes objects that the other reads and modifies. The test checks pool
 identity, binary contents, partial reads, EOF, truncation, stat results,
 binary and empty attributes, short buffers, OMAP pagination, object versions,
 snapshot reads, rollback and error codes. It checks that a read-only client
-cannot change an object and compares `Alignment` and `RequiresAlignment`
+cannot change an object, compares pool statistics after reads and writes,
+and checks `Alignment` and `RequiresAlignment`
 before and after enabling overwrites on an erasure-coded pool. These two
 metadata queries do not require EC object I/O.
 It uses straw buckets and explicitly requests Cephx AES keys so

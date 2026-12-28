@@ -20,6 +20,20 @@ partial results and lost replies. For cluster operations, compare against a
 stock Ceph cluster and verify changes independently. Tentacle is the first
 integration target. A matching signature alone establishes no release support.
 
+## Library boundaries
+
+- [ceph-msgr-go](https://github.com/JSYoo5B/ceph-msgr-go) negotiates sessions,
+  carries messages and validates replies. Ask for a protocol change when a
+  request cannot be expressed or a required wire result is inaccessible.
+- [ceph-crush-go](https://github.com/JSYoo5B/ceph-crush-go) decodes OSDMaps
+  and computes placement for a supplied epoch. This includes the object hash,
+  PG reduction and snapshot metadata encoded in that map.
+- This client selects the map and target, manages request lifetimes and
+  decides whether a retry is safe. It resolves pool names, builds commands,
+  converts statistics and errors, and owns Go handles and compatibility
+  tests. Use existing raw replies when only the caller's interpretation
+  is missing.
+
 ## Objecter progress
 
 The first [Objecter](objecter) path queries a committed map version and
@@ -47,15 +61,13 @@ The planned boundaries are as follows.
 | --- | --- |
 | Shared client | Configuration, identity, connection ownership and shutdown. Allow control-only use without initializing object I/O. |
 | Admin | Typed management operations and raw monitor, manager and targeted commands. |
-| Public Objecter | Map selection, placement, OSD connections, request identity, budgets, retries and completion. |
+| Public Objecter | Map selection, target selection from placement results, OSD connection reuse, request identity, budgets, retries and completion. |
 | RADOS | Pool and namespace access, object operations and snapshots. |
 | RBD | Image layout, striping, snapshots, cloning and locking. |
 | CephFS | MDS sessions, capabilities and filesystem operations with file data routed through Objecter. |
 | RGW Admin | HTTP management with its own transport lifecycle. |
 
-Use [ceph-msgr-go](https://github.com/JSYoo5B/ceph-msgr-go) for transport and
-[ceph-crush-go](https://github.com/JSYoo5B/ceph-crush-go) for map decoding and
-placement. Objecter combines their results with request history. Verify routing
+Objecter combines placement results with request history. Verify routing
 against stock Ceph at the same map epoch before relying on it for writes.
 
 Remote calls in the independent API should accept a context and make resource
