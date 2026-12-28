@@ -147,3 +147,9 @@ func (io *IOContext) Truncate(oid string, size uint64) error {
 	_, err := io.submit(oid, osd.Operation{Code: osd.Truncate, Offset: size})
 	return err
 }
+
+// SetAllocationHint sends advisory object and write sizes to the OSD.
+func (io *IOContext) SetAllocationHint(oid string, expectedObjectSize, expectedWriteSize uint64, flags AllocHintFlags) error {
+	_, err := io.submit(oid, osd.Operation{Code: osd.SetAllocHint, Flags: osd.FailOK, AllocHint: osd.AllocHint{ExpectedObjectSize: expectedObjectSize, ExpectedWriteSize: expectedWriteSize, Flags: osd.AllocHintFlags(flags)}})
+	return err
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,6 +40,11 @@ type objects interface {
 	Truncate(string, uint64) error
 	Read(string, []byte, uint64) (int, error)
 	Delete(string) error
+	SetOmap(string, map[string][]byte) error
+	GetOmapValues(string, string, string, int64) (map[string][]byte, error)
+	GetAllOmapValues(string, string, string, int64) (map[string][]byte, error)
+	RmOmapKeys(string, []string) error
+	CleanOmap(string) error
 	SetXattr(string, string, []byte) error
 	GetXattr(string, string, []byte) (int, error)
 	RmXattr(string, string) error
@@ -166,6 +172,31 @@ func TestRADOS(t *testing.T) {
 			check(t, r.RmXattr("object", "binary"))
 			_, err = w.GetXattr("object", "binary", make([]byte, 8))
 			expectCode(t, err, -61)
+			check(t, goIO.SetAllocationHint("object", 1<<20, 4096, compat.AllocHintSequentialWrite))
+			pairs := map[string][]byte{"p/a": {1}, "p/b": {0, 255}, "p/c": {}, "q/a": {3}}
+			check(t, w.SetOmap("object", pairs))
+			page, err := r.GetOmapValues("object", "p/a", "p/", 1)
+			check(t, err)
+			if len(page) != 1 || !bytes.Equal(page["p/b"], pairs["p/b"]) {
+				t.Fatal(page)
+			}
+			all, err := r.GetAllOmapValues("object", "", "", 1)
+			check(t, err)
+			if !maps.EqualFunc(all, pairs, bytes.Equal) {
+				t.Fatal(all)
+			}
+			check(t, r.RmOmapKeys("object", []string{"p/b", "p/a", "p/b"}))
+			left, err := w.GetAllOmapValues("object", "", "p/", 2)
+			check(t, err)
+			if _, ok := left["p/c"]; !ok || len(left) != 1 {
+				t.Fatal(left)
+			}
+			check(t, w.CleanOmap("object"))
+			left, err = r.GetOmapValues("object", "", "", 2)
+			check(t, err)
+			if len(left) != 0 {
+				t.Fatal(left)
+			}
 			check(t, r.Delete("object"))
 			expectCode(t, w.Delete("object"), -2)
 			_, err = goIO.Stat("object")

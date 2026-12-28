@@ -107,12 +107,17 @@ clusters with legacy CRUSH tunables, straw buckets and replicated pools.
 Changing tunables alone leaves straw2 buckets in place. Do not change a
 production cluster's CRUSH map to accommodate this client.
 
-For go-ceph callers, `IOContext` supports `Create`, `WriteFull`, `Write`, `Append`,
-`Truncate`, `Read`, `Stat` and `Delete` with namespace and locator selection. Make sure the identity has
-access to `osd lspools`, `osd getmap` and the target pool. Extended attributes support
-`SetXattr`, `GetXattr`, `ListXattrs` and `RmXattr`. Attribute replies are limited
-to 8 MiB including collection framing. Object calls use a
-five-minute deadline. `WaitForLatestOSDMap` refreshes the local snapshot.
+For go-ceph callers, `IOContext` supports `Create`, `WriteFull`, `Write`,
+`Append`, `Truncate`, `Read`, `Stat` and `Delete` with namespace and locator
+selection. Make sure the identity has access to `osd lspools`, `osd getmap`
+and the target pool. Object calls use a five-minute deadline.
+`WaitForLatestOSDMap` refreshes the local snapshot.
+
+Extended attributes support `SetXattr`, `GetXattr`, `ListXattrs` and `RmXattr`.
+Use `SetOmap`, `RmOmapKeys` and `CleanOmap` to modify an object's OMAP.
+`GetOmapValues` and `ListOmapValues` read a single page. `GetAllOmapValues`
+collects pages in memory. Each attribute reply or OMAP page is limited to
+8 MiB including collection framing.
 
 The public [objecter](objecter) package accepts a context on each remote
 call. Dial a control client with the options described by `objecter.New`.
@@ -188,7 +193,8 @@ CGO_ENABLED=1 go test -count=1 -timeout 6m -v .
 
 Both clients connect to the same disposable three-OSD Tentacle cluster.
 Each writes objects that the other reads and modifies. The test checks pool
-identity, binary contents, partial reads, EOF, truncation, stat results, binary and empty attributes,
-short buffers and error codes. It uses straw buckets and explicitly requests Cephx AES keys so
+identity, binary contents, partial reads, EOF, truncation, stat results,
+binary and empty attributes, short buffers, OMAP pagination and error codes.
+It uses straw buckets and explicitly requests Cephx AES keys so
 Squid librados 19.2.3 can read the fixture keyring. The ordinary Objecter
 test keeps the Tentacle default key type.

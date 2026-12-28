@@ -68,9 +68,9 @@ func (e *Engine) Do(ctx context.Context, loc placement.Locator, name string, op 
 	var zero osd.OperationResult
 	var write bool
 	switch op.Code {
-	case osd.WriteFull, osd.Write, osd.Delete, osd.Create, osd.Append, osd.Truncate, osd.SetXattr, osd.RemoveXattr:
+	case osd.WriteFull, osd.Write, osd.Delete, osd.Create, osd.Append, osd.Truncate, osd.SetXattr, osd.RemoveXattr, osd.SetOmapValues, osd.RemoveOmapKeys, osd.ClearOmap, osd.SetAllocHint:
 		write = true
-	case osd.Read, osd.Stat, osd.GetXattr, osd.GetXattrs:
+	case osd.Read, osd.Stat, osd.GetXattr, osd.GetXattrs, osd.GetOmapValues:
 	default:
 		return zero, ErrUnsupported
 	}
