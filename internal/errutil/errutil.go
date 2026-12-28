@@ -10,6 +10,7 @@ const (
 	EOPNOTSUPP = 95
 	ENOSYS     = 38
 	E2BIG      = 7
+	ERANGE     = 34
 	EEXIST     = 17
 	EIO        = 5
 	EINVAL     = 22

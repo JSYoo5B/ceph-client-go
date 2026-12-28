@@ -39,6 +39,10 @@ type objects interface {
 	Truncate(string, uint64) error
 	Read(string, []byte, uint64) (int, error)
 	Delete(string) error
+	SetXattr(string, string, []byte) error
+	GetXattr(string, string, []byte) (int, error)
+	RmXattr(string, string) error
+	ListXattrs(string) (map[string][]byte, error)
 }
 
 func expectCode(t *testing.T, err error, want int) {
@@ -136,6 +140,32 @@ func TestRADOS(t *testing.T) {
 			if gs.Size != 5 || gs.Size != ns.Size || !gs.ModTime.Equal(ns.ModTime) {
 				t.Fatalf("stat mismatch: %+v %+v", gs, ns)
 			}
+			value := []byte{0, 255, 1}
+			check(t, w.SetXattr("object", "binary", value))
+			check(t, r.SetXattr("object", "empty", nil))
+			for _, o := range []objects{w, r} {
+				small := []byte{42}
+				n, err := o.GetXattr("object", "binary", small)
+				expectCode(t, err, -34)
+				if n != 0 || small[0] != 42 {
+					t.Fatal("short buffer changed")
+				}
+				buf := make([]byte, 8)
+				n, err = o.GetXattr("object", "binary", buf)
+				check(t, err)
+				if n != len(value) || !bytes.Equal(buf[:n], value) {
+					t.Fatal("attribute bytes")
+				}
+				attrs, err := o.ListXattrs("object")
+				check(t, err)
+				empty, ok := attrs["empty"]
+				if len(attrs) != 2 || !ok || len(empty) != 0 || !bytes.Equal(attrs["binary"], value) {
+					t.Fatalf("attributes: %v", attrs)
+				}
+			}
+			check(t, r.RmXattr("object", "binary"))
+			_, err = w.GetXattr("object", "binary", make([]byte, 8))
+			expectCode(t, err, -61)
 			check(t, r.Delete("object"))
 			expectCode(t, w.Delete("object"), -2)
 			_, err = goIO.Stat("object")

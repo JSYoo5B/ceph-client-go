@@ -59,7 +59,7 @@ func Object(loc placement.Locator, name string) osd.Object {
 	return osd.Object{Pool: int64(loc.Pool), Namespace: loc.Namespace, Name: name, Key: loc.Key, Hash: objectHash(loc.Namespace, key)}
 }
 
-// Do submits Read, Stat, Write, WriteFull, Create, Append, Truncate or Delete
+// Do submits a single supported data, metadata or extended attribute operation
 // to the acting primary of a replicated pool. Use a deadline.
 // A map change can leave a request without
 // a reply. A lost reply can mean a completed mutation and is never replayed.
@@ -68,9 +68,9 @@ func (e *Engine) Do(ctx context.Context, loc placement.Locator, name string, op 
 	var zero osd.OperationResult
 	var write bool
 	switch op.Code {
-	case osd.WriteFull, osd.Write, osd.Delete, osd.Create, osd.Append, osd.Truncate:
+	case osd.WriteFull, osd.Write, osd.Delete, osd.Create, osd.Append, osd.Truncate, osd.SetXattr, osd.RemoveXattr:
 		write = true
-	case osd.Read, osd.Stat:
+	case osd.Read, osd.Stat, osd.GetXattr, osd.GetXattrs:
 	default:
 		return zero, ErrUnsupported
 	}
