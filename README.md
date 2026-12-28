@@ -7,7 +7,8 @@ and pool lookups. Pool lookups make a monitor request for each call and
 require permission to run `osd lspools`.
 `OpenIOContext` binds the numeric pool ID to the current session. Named pool
 snapshots use monitor pool operations. A successful reply acknowledges the
-monitor change before all OSDs necessarily see it. Destroy the handle when done.
+monitor change. OSDs may still be catching up. Listing and looking up snapshots
+requires `osd pool ls detail`. Destroy the handle when done.
 Its connection implements the [command interfaces](compat/common/commands/interfaces.go).
 
 The same connection can be passed to `NewFromConn` in the administration packages

@@ -181,8 +181,20 @@ func TestTentacle(t *testing.T) {
 		}
 		check(t, io.CreateSnap("point"))
 		verify(true)
+		id, err := io.LookupSnap("point")
+		check(t, err)
+		snap, err := io.GetSnapName(id)
+		check(t, err)
+		ids, err := io.ListSnaps()
+		check(t, err)
+		if snap != "point" || !slices.Equal(ids, []rados.SnapID{id}) {
+			t.Fatal(snap, ids)
+		}
 		check(t, io.RemoveSnap("point"))
 		verify(false)
+		if _, err := io.LookupSnap("point"); err != rados.ErrNotFound {
+			t.Fatal(err)
+		}
 	})
 	t.Run("Blocklist", func(t *testing.T) {
 		a := osd.NewFromConn(c)
