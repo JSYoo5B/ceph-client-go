@@ -14,7 +14,7 @@ for [manager modules](compat/common/admin/manager), [NFS exports](compat/common/
 [RBD tasks and mirror schedules](compat/rbd/admin) and
 [CephFS volumes, snapshots and mirroring](compat/cephfs/admin).
 The caller owns the connection and shuts it down after all users finish.
-[compat/rbd](compat/rbd) also converts image feature names and bitmasks.
+[compat/rbd](compat/rbd) supports image options and feature mask conversion.
 Image I/O is still under development.
 
 The [command builder](compat/common/commands/builder) can query a monitor

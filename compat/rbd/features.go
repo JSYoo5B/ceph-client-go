@@ -1,4 +1,4 @@
-// Package rbd provides go-ceph compatible RBD feature masks and names.
+// Package rbd provides go-ceph compatible RBD feature masks, names and image options.
 // Image I/O is not yet available.
 package rbd
 
