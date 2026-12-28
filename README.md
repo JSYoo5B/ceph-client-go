@@ -100,3 +100,19 @@ Omit `-list` for package totals. The counts include package-level types,
 functions, variables, constants and explicitly declared methods on exported
 types. They exclude fields, promoted methods and interface members. A name
 match does not verify signatures or behavior.
+
+## Integration tests
+
+The separate [integration module](integration/cluster_test.go) needs Go 1.26
+or later and a Linux Docker host that can reach container bridge addresses.
+It starts an isolated Tentacle v20.2.4 cluster with a monitor, manager, OSD
+and CephFS. It does not use credentials from an existing cluster.
+
+```sh
+cd integration
+go test -count=1 -timeout 6m -v .
+```
+
+The test creates resources inside the disposable cluster. It checks monitor
+identity against native quorum data, compares pool lookups with the Ceph CLI,
+and exercises administrative commands before terminating the fixture.

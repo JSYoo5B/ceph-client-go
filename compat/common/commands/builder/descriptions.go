@@ -4,6 +4,7 @@ package builder
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -34,8 +35,27 @@ func (e *SignatureElement) UnmarshalJSON(raw []byte) error {
 		if err := json.Unmarshal(raw, &next.Static); err != nil {
 			return err
 		}
-	} else if err := json.Unmarshal(raw, &next.Variable); err != nil {
-		return err
+	} else {
+		// Older negotiated feature sets expose the daemon's literal req
+		// string. Tentacle also emits "fasle" for one optional argument.
+		var arg struct {
+			SignatureVar
+			Required json.RawMessage `json:"req"`
+		}
+		if err := json.Unmarshal(raw, &arg); err != nil {
+			return err
+		}
+		switch string(arg.Required) {
+		case "", "null":
+		case "true", `"true"`, `"True"`:
+			arg.Req = new(bool)
+			*arg.Req = true
+		case "false", `"false"`, `"False"`, `"fasle"`:
+			arg.Req = new(bool)
+		default:
+			return fmt.Errorf("unsupported req marker for %s", arg.Name)
+		}
+		next.Variable = &arg.SignatureVar
 	}
 	*e = next
 	return nil

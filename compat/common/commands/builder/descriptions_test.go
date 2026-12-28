@@ -42,3 +42,12 @@ func TestCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNegotiatedRequirement(t *testing.T) {
+	for marker, want := range map[string]bool{`"false"`: false, `"False"`: false, `"fasle"`: false, `"true"`: true, `"True"`: true, "true": true, "false": false, "null": true} {
+		var e builder.SignatureElement
+		if err := json.Unmarshal([]byte(`{"name":"example","req":`+marker+"}"), &e); err != nil || e.Variable.Required() != want {
+			t.Fatal(marker, err)
+		}
+	}
+}
