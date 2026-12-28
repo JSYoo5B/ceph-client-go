@@ -90,3 +90,21 @@ func TestClusterInfo(t *testing.T) {
 		t.Fatal(stat, err)
 	}
 }
+
+func TestOSDCommandValidation(t *testing.T) {
+	c := &Conn{}
+	for _, pg := range []string{"", "-1.1", "1", "1.0.3", "0.100000000", "1.0x02"} {
+		if _, _, err := c.PGCommand([]byte(pg), nil); code(t, err) != -22 {
+			t.Fatal(pg, err)
+		}
+	}
+	if _, _, err := c.PGCommand([]byte("4.a"), nil); err != ErrNotConnected {
+		t.Fatal(err)
+	}
+	if _, _, err := c.OsdCommand(-1, nil); code(t, err) != -22 {
+		t.Fatal(err)
+	}
+	if _, _, err := c.OsdCommand(0, nil); err != ErrNotConnected {
+		t.Fatal(err)
+	}
+}

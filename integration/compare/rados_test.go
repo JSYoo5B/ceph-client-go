@@ -3,7 +3,9 @@ package compare_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -236,4 +238,31 @@ func TestRADOS(t *testing.T) {
 	expectRead(t, nativeIO, 0, []byte("before"))
 	check(t, nativeIO.RemoveSnap("point"))
 	check(t, goIO.Delete("object"))
+
+	pg := fmt.Sprintf("%d.0", goIO.GetPoolID())
+	query := [][]byte{[]byte(fmt.Sprintf(`{"prefix":"query","pgid":"%s","format":"json"}`, pg))}
+	versionCmd := [][]byte{[]byte(`{"prefix":"version","format":"json"}`)}
+	for _, target := range []interface {
+		OsdCommand(int, [][]byte) ([]byte, string, error)
+		PGCommand([]byte, [][]byte) ([]byte, string, error)
+	}{pure, ref} {
+		data, _, err := target.OsdCommand(0, versionCmd)
+		check(t, err)
+		var v struct{ Version string }
+		check(t, json.Unmarshal(data, &v))
+		if v.Version == "" {
+			t.Fatal("missing daemon version")
+		}
+		data, _, err = target.PGCommand([]byte(pg), query)
+		check(t, err)
+		var result struct {
+			Info struct {
+				PG string `json:"pgid"`
+			}
+		}
+		check(t, json.Unmarshal(data, &result))
+		if result.Info.PG != pg {
+			t.Fatalf("query returned %q, want %q", result.Info.PG, pg)
+		}
+	}
 }

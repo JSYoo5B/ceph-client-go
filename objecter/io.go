@@ -124,21 +124,10 @@ func (e *Engine) Execute(ctx context.Context, loc placement.Locator, name string
 	if err != nil {
 		return zero, err
 	}
-	primary, ok := s.OSD(m.ActingPrimary)
-	if !ok || !primary.Up || !primary.Exists || len(m.Acting) < int(p.MinSize) {
+	if len(m.Acting) < int(p.MinSize) {
 		return zero, fmt.Errorf("%w: no acting quorum", ErrUnavailable)
 	}
-	var address string
-	for _, a := range primary.Addrs {
-		if a.Type == osdmap.AddrMsgr2 && a.AddrPort.IsValid() && !a.AddrPort.Addr().IsUnspecified() && a.AddrPort.Port() != 0 {
-			address = fmt.Sprintf("v2:%s/%d", a.AddrPort, a.Nonce)
-			break
-		}
-	}
-	if address == "" {
-		return zero, fmt.Errorf("%w: no v2 address", ErrUnavailable)
-	}
-	conn, err := osd.Open(ctx, e.client, osd.Target{ID: int32(m.ActingPrimary), Address: address})
+	conn, err := e.open(ctx, s, m.ActingPrimary)
 	if err != nil {
 		return zero, err
 	}
@@ -160,4 +149,18 @@ func (e *Engine) Execute(ctx context.Context, loc placement.Locator, name string
 		return reply, &osd.Error{Code: result.Result}
 	}
 	return reply, nil
+}
+
+func (e *Engine) open(ctx context.Context, s *osdmap.Snapshot, id placement.OSD) (*osd.Connection, error) {
+	target, ok := s.OSD(id)
+	if !ok || !target.Up || !target.Exists {
+		return nil, fmt.Errorf("%w: osd.%d is unavailable", ErrUnavailable, id)
+	}
+	for _, a := range target.Addrs {
+		if a.Type == osdmap.AddrMsgr2 && a.AddrPort.IsValid() && !a.AddrPort.Addr().IsUnspecified() && a.AddrPort.Port() != 0 {
+			address := fmt.Sprintf("v2:%s/%d", a.AddrPort, a.Nonce)
+			return osd.Open(ctx, e.client, osd.Target{ID: int32(id), Address: address})
+		}
+	}
+	return nil, fmt.Errorf("%w: no v2 address", ErrUnavailable)
 }
