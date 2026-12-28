@@ -6,6 +6,8 @@ import "fmt"
 // Linux errno values used by this module. Ceph return codes are the negated
 // Linux numbers on every platform.
 const (
+	EPERM     = 1
+	EEXIST    = 17
 	EIO       = 5
 	EINVAL    = 22
 	EISCONN   = 106

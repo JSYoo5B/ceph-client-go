@@ -17,6 +17,7 @@ const connectTimeout = 300 * time.Second
 // Conn is a connection handle to a Ceph cluster. Its methods may be called
 // from several goroutines. Call Shutdown when the handle is no longer needed.
 type Conn struct {
+	cluster  string
 	identity string
 
 	mu      sync.Mutex
@@ -30,8 +31,25 @@ func NewConn() (*Conn, error) { return NewConnWithUser("admin") }
 // NewConnWithUser creates a new connection object with a custom username.
 // The supplied username should not include a 'client.' prefix.
 func NewConnWithUser(user string) (*Conn, error) {
+	return NewConnWithClusterAndUser("ceph", "client."+user)
+}
+
+// NewConnWithClusterAndUser creates a handle for a named cluster and a full
+// client.<id> identity. The cluster name selects configuration defaults.
+// Monitor addresses still have to be configured before Connect.
+func NewConnWithClusterAndUser(clusterName string, userName string) (*Conn, error) {
+	if !strings.HasPrefix(userName, "client.") || len(userName) == len("client.") {
+		return nil, getError(-errutil.EINVAL)
+	}
+	if strings.IndexByte(clusterName, 0) >= 0 || strings.IndexByte(userName, 0) >= 0 {
+		return nil, ErrNulInString
+	}
+	if clusterName == "" {
+		clusterName = "ceph"
+	}
 	return &Conn{
-		identity: "client." + user,
+		cluster:  clusterName,
+		identity: userName,
 		options:  map[string]string{"mon_host": "", "key": ""},
 	}, nil
 }
@@ -49,6 +67,18 @@ func (c *Conn) SetConfigOption(option, value string) error {
 	}
 	c.options[option] = value
 	return nil
+}
+
+// GetConfigOption returns the configured value, including an empty default.
+// Unknown options return ErrNotFound. The key option contains secret material.
+func (c *Conn) GetConfigOption(name string) (value string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	value, ok := c.options[name]
+	if !ok {
+		return "", ErrNotFound
+	}
+	return value, nil
 }
 
 // Connect establishes a connection to a RADOS cluster. It returns an error,

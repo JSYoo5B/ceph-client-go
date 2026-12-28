@@ -53,3 +53,28 @@ func convertError(err error) error {
 	}
 	return &localError{-errutil.EIO, err}
 }
+
+var (
+	// ErrNotFound reports a missing resource.
+	ErrNotFound = getError(-errutil.ENOENT)
+	// ErrPermissionDenied reports EPERM.
+	ErrPermissionDenied = getError(-errutil.EPERM)
+	// ErrObjectExists reports an exclusive creation conflict.
+	ErrObjectExists = getError(-errutil.EEXIST)
+	// ErrEmptyArgument reports a required nonempty collection.
+	ErrEmptyArgument = errors.New("Argument must contain at least one item")
+	// ErrInvalidIOContext identifies an unusable I/O context.
+	ErrInvalidIOContext = errors.New("IOContext is not ready for use")
+	// ErrOperationIncomplete identifies a step with no result yet.
+	ErrOperationIncomplete = errors.New("Operation has not been performed yet")
+	// ErrNulInString reports embedded NUL in a string argument.
+	ErrNulInString = errors.New("string must not contain a NUL byte")
+	// RadosErrorNotFound aliases ErrNotFound.
+	//
+	// Deprecated: use ErrNotFound.
+	RadosErrorNotFound = ErrNotFound
+	// RadosErrorPermissionDenied aliases ErrPermissionDenied.
+	//
+	// Deprecated: use ErrPermissionDenied.
+	RadosErrorPermissionDenied = ErrPermissionDenied
+)
