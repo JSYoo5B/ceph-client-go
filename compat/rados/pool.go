@@ -19,6 +19,10 @@ func (c *Conn) pools(ctx context.Context) ([]poolEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return fetchPools(ctx, client)
+}
+
+func fetchPools(ctx context.Context, client session) ([]poolEntry, error) {
 	result, err := client.MonCommand(ctx, ceph.Command{JSON: []byte(`{"prefix":"osd lspools","format":"json"}`)})
 	if err != nil {
 		return nil, convertError(err)

@@ -145,6 +145,45 @@ func TestTentacle(t *testing.T) {
 			t.Fatal("missing pool", err)
 		}
 	})
+	t.Run("PoolSnapshots", func(t *testing.T) {
+		const pool = "snapshot-test"
+		_, err := cluster.Ceph(ctx, "osd", "pool", "create", pool, "1")
+		check(t, err)
+		io, err := c.OpenIOContext(pool)
+		check(t, err)
+		defer io.Destroy()
+		name, err := io.GetPoolName()
+		check(t, err)
+		if name != pool {
+			t.Fatal(name)
+		}
+		verify := func(want bool) {
+			t.Helper()
+			data, err := cluster.Ceph(ctx, "osd", "pool", "ls", "detail", "--format", "json")
+			check(t, err)
+			var pools []struct {
+				ID    int64 `json:"pool_id"`
+				Snaps []struct {
+					Name string `json:"name"`
+				} `json:"pool_snaps"`
+			}
+			check(t, json.Unmarshal(data, &pools))
+			for _, p := range pools {
+				if p.ID != io.GetPoolID() {
+					continue
+				}
+				if want && len(p.Snaps) == 1 && p.Snaps[0].Name == "point" || !want && len(p.Snaps) == 0 {
+					return
+				}
+				t.Fatalf("unexpected pool snapshots: %v", p.Snaps)
+			}
+			t.Fatal("missing pool")
+		}
+		check(t, io.CreateSnap("point"))
+		verify(true)
+		check(t, io.RemoveSnap("point"))
+		verify(false)
+	})
 	t.Run("Blocklist", func(t *testing.T) {
 		a := osd.NewFromConn(c)
 		e := osd.AddressEntry{Addr: "192.0.2.111", Expire: 60}

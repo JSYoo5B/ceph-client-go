@@ -18,6 +18,7 @@ const connectTimeout = 300 * time.Second
 
 type session interface {
 	Close() error
+	PoolOp(context.Context, control.PoolOpRequest) (control.PoolOpResult, error)
 	MonCommand(context.Context, ceph.Command) (ceph.Result, error)
 	MgrCommand(context.Context, ceph.Command) (ceph.Result, error)
 	MonTellTo(context.Context, string, ceph.Command) (ceph.Result, error)
