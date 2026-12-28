@@ -2,6 +2,8 @@ package rados
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -95,4 +97,51 @@ func TestArgumentSources(t *testing.T) {
 	}
 	assert("mon_host", "last")
 	assert("key", "abc==")
+}
+
+func TestFileConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "east.conf")
+	c, err := NewConnWithClusterAndUser("east", "client.reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CEPH_CONF", path)
+	if err := c.ReadDefaultConfigFile(); err != ErrNotFound {
+		t.Fatal(err)
+	}
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("[global]\nmon host = localhost:3300\n[client.reader]\nfsid = bad\n")
+	if err := c.ReadDefaultConfigFile(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Connect(); code(t, err) != -22 {
+		t.Fatal(err)
+	}
+	write("mon_host = other:3300\ninvalid setting = value")
+	if err := c.ReadConfigFile(path); code(t, err) != -22 {
+		t.Fatal(err)
+	}
+	if got, err := c.GetConfigOption("mon_host"); err != nil || got != "localhost:3300" {
+		t.Fatal(got, err)
+	}
+	if err := c.SetConfigOption("fsid", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetConfigOption("keyring", path); err != nil {
+		t.Fatal(err)
+	}
+	write("[client.other]\nkey = bad")
+	if err := c.Connect(); err != ErrNotFound {
+		t.Fatal(err)
+	}
+	write("[client.reader]\nkey = bad")
+	if err := c.Connect(); code(t, err) != -22 {
+		t.Fatal(err)
+	}
 }

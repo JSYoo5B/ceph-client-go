@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/JSYoo5B/ceph-client-go/internal/config"
 	"github.com/JSYoo5B/ceph-client-go/internal/errutil"
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
 	"github.com/JSYoo5B/ceph-msgr-go/client/control"
@@ -60,15 +61,14 @@ func NewConnWithClusterAndUser(clusterName string, userName string) (*Conn, erro
 	return &Conn{
 		cluster:  clusterName,
 		identity: userName,
-		options:  map[string]string{"mon_host": "", "key": ""},
+		options:  map[string]string{"mon_host": "", "key": "", "keyring": "", "fsid": ""},
 	}, nil
 }
 
 // SetConfigOption sets the value of the configuration option identified by
 // the given name. It takes effect at the next Connect. The supported options
-// are mon_host, a comma-separated list of msgr2 host:port addresses, and key,
-// the base64 CephX secret. Any other name fails, so a setting that would have
-// no effect is not accepted silently.
+// are mon_host (v2 endpoints or address vectors), fsid (expected cluster UUID),
+// key (base64 CephX secret) and keyring (one file path, used if key is empty).
 func (c *Conn) SetConfigOption(option, value string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -99,25 +99,37 @@ func (c *Conn) Connect() error {
 	if c.client != nil {
 		return getError(-errutil.EISCONN)
 	}
-	var monitors []string
-	for _, m := range strings.Split(c.options["mon_host"], ",") {
-		if m = strings.TrimSpace(m); m != "" {
-			monitors = append(monitors, m)
-		}
-	}
+	monitors := config.Monitors(c.options["mon_host"])
 	if len(monitors) == 0 {
 		return getError(-errutil.ENOENT)
 	}
-	key, err := ceph.ParseKey(c.options["key"])
+	var expected ceph.FSID
+	if raw := c.options["fsid"]; raw != "" {
+		id, err := ceph.ParseFSID(raw)
+		if err != nil {
+			return &localError{-errutil.EINVAL, err}
+		}
+		expected = id
+	}
+	secret := c.options["key"]
+	if path := c.options["keyring"]; secret == "" && path != "" {
+		values, err := config.Read(path, c.identity, true)
+		if err != nil {
+			return fileError(err)
+		}
+		secret = values["key"]
+	}
+	key, err := ceph.ParseKey(secret)
 	if err != nil {
 		return &localError{-errutil.EINVAL, err}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
 	client, err := control.Dial(ctx, control.Options{
-		Monitors: monitors,
-		Identity: c.identity,
-		Key:      key,
+		Monitors:     monitors,
+		ExpectedFSID: expected,
+		Identity:     c.identity,
+		Key:          key,
 	})
 	if err != nil {
 		return convertError(err)

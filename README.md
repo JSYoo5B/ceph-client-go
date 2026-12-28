@@ -46,6 +46,13 @@ func Status(monitors, user, key string) ([]byte, string, error) {
 }
 ```
 
+Alternatively, call `ReadConfigFile` before connecting. The supported subset
+is `mon_host`, `fsid`, `key` and `keyring` in the global, client and selected
+client sections. Provide a single explicit keyring path if using a keyring.
+An inline key takes precedence. Use a minimal client file because unsupported
+settings in applicable sections are rejected. A configured FSID pins the
+expected cluster identity.
+
 A command can return output and a status message even on error. It has no
 caller-supplied deadline. If a reply is lost, the monitor may have executed
 the command. Check the outcome before repeating a change.
