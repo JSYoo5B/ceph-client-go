@@ -1,0 +1,147 @@
+package compare_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	compat "github.com/JSYoo5B/ceph-client-go/compat/rados"
+	"github.com/JSYoo5B/ceph-client-go/integration/internal/fixture"
+	"github.com/JSYoo5B/ceph-testcontainers-go/ceph"
+	native "github.com/ceph/go-ceph/rados"
+)
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+type connection interface {
+	SetConfigOption(string, string) error
+	Connect() error
+	Shutdown()
+	GetFSID() (string, error)
+	WaitForLatestOSDMap() error
+}
+
+type objects interface {
+	SetNamespace(string)
+	SetLocator(string)
+	WriteFull(string, []byte) error
+	Write(string, []byte, uint64) error
+	Append(string, []byte) error
+	Truncate(string, uint64) error
+	Read(string, []byte, uint64) (int, error)
+	Delete(string) error
+}
+
+func expectCode(t *testing.T, err error, want int) {
+	t.Helper()
+	var coded interface{ ErrorCode() int }
+	if !errors.As(err, &coded) || coded.ErrorCode() != want {
+		t.Fatalf("want code %d, got %v", want, err)
+	}
+}
+
+func expectRead(t *testing.T, o objects, offset uint64, want []byte) {
+	t.Helper()
+	buf := bytes.Repeat([]byte{0xaa}, len(want)+3)
+	n, err := o.Read("object", buf, offset)
+	check(t, err)
+	if n != len(want) || !bytes.Equal(buf[:n], want) || !bytes.Equal(buf[n:], []byte{0xaa, 0xaa, 0xaa}) {
+		t.Fatalf("read offset %d: %d %x, want %x", offset, n, buf, want)
+	}
+}
+
+func TestRADOS(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
+	t.Cleanup(cancel)
+	// Squid librados before 19.2.6 cannot parse Tentacle's default key type.
+	cluster := fixture.Legacy(t, ctx, ceph.AuthConfig{KeyType: ceph.CipherAES})
+	observer, err := ceph.Observe(cluster)
+	check(t, err)
+	hosts, err := observer.MonitorBootstrapAddresses(ctx)
+	check(t, err)
+	cfg, err := cluster.ConnectionConfig(ctx)
+	check(t, err)
+	path := filepath.Join(t.TempDir(), "client.admin.keyring")
+	check(t, os.WriteFile(path, cfg.Keyring, 0600))
+
+	pure, err := compat.NewConn()
+	check(t, err)
+	ref, err := native.NewConn()
+	check(t, err)
+	for _, c := range []connection{pure, ref} {
+		check(t, c.SetConfigOption("mon_host", hosts))
+		check(t, c.SetConfigOption("keyring", path))
+		check(t, c.Connect())
+		t.Cleanup(c.Shutdown)
+	}
+	a, err := pure.GetFSID()
+	check(t, err)
+	b, err := ref.GetFSID()
+	check(t, err)
+	if a == "" || a != b {
+		t.Fatal("cluster identity mismatch")
+	}
+	const pool = "compare"
+	check(t, pure.MakePool(pool))
+	check(t, pure.WaitForLatestOSDMap())
+	check(t, ref.WaitForLatestOSDMap())
+	goIO, err := pure.OpenIOContext(pool)
+	check(t, err)
+	t.Cleanup(goIO.Destroy)
+	nativeIO, err := ref.OpenIOContext(pool)
+	check(t, err)
+	t.Cleanup(nativeIO.Destroy)
+	if goIO.GetPoolID() != nativeIO.GetPoolID() {
+		t.Fatal("pool ID mismatch")
+	}
+	expectCode(t, pure.MakePool(pool), -17)
+	expectCode(t, ref.MakePool(pool), -17)
+	for _, tc := range []struct {
+		name           string
+		writer, reader objects
+	}{{"GoToNative", goIO, nativeIO}, {"NativeToGo", nativeIO, goIO}} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, r := tc.writer, tc.reader
+			for _, o := range []objects{w, r} {
+				o.SetNamespace(tc.name)
+				o.SetLocator("group")
+			}
+			check(t, goIO.Create("object", compat.CreateExclusive))
+			expectCode(t, nativeIO.Create("object", native.CreateExclusive), -17)
+			expectCode(t, goIO.Create("object", compat.CreateExclusive), -17)
+			check(t, w.WriteFull("object", []byte{1, 0, 3, 4}))
+			check(t, r.Write("object", []byte{9}, 2))
+			check(t, w.Append("object", []byte{5, 6}))
+			check(t, goIO.Create("object", compat.CreateIdempotent))
+			check(t, nativeIO.Create("object", native.CreateIdempotent))
+			expectRead(t, r, 0, []byte{1, 0, 9, 4, 5, 6})
+			expectRead(t, w, 3, []byte{4, 5, 6})
+			expectRead(t, r, 6, nil)
+			check(t, r.Truncate("object", 3))
+			check(t, w.Truncate("object", 5))
+			expectRead(t, r, 0, []byte{1, 0, 9, 0, 0})
+			gs, err := goIO.Stat("object")
+			check(t, err)
+			ns, err := nativeIO.Stat("object")
+			check(t, err)
+			if gs.Size != 5 || gs.Size != ns.Size || !gs.ModTime.Equal(ns.ModTime) {
+				t.Fatalf("stat mismatch: %+v %+v", gs, ns)
+			}
+			check(t, r.Delete("object"))
+			expectCode(t, w.Delete("object"), -2)
+			_, err = goIO.Stat("object")
+			expectCode(t, err, -2)
+			_, err = nativeIO.Stat("object")
+			expectCode(t, err, -2)
+		})
+	}
+}

@@ -107,8 +107,8 @@ clusters with legacy CRUSH tunables, straw buckets and replicated pools.
 Changing tunables alone leaves straw2 buckets in place. Do not change a
 production cluster's CRUSH map to accommodate this client.
 
-For go-ceph callers, `IOContext` supports `WriteFull`, `Write`, `Read`, `Stat`
-and `Delete` with namespace and locator selection. Make sure the identity has
+For go-ceph callers, `IOContext` supports `Create`, `WriteFull`, `Write`, `Append`,
+`Truncate`, `Read`, `Stat` and `Delete` with namespace and locator selection. Make sure the identity has
 access to `osd lspools`, `osd getmap` and the target pool. Object calls use a
 five-minute deadline. `WaitForLatestOSDMap` refreshes the local snapshot.
 
@@ -171,3 +171,22 @@ go test -count=1 -timeout 10m -v .
 The test creates resources inside the disposable cluster. It checks monitor
 identity against native quorum data, creates a pool and checks duplicate
 creation, and verifies snapshot creation and removal against the Ceph CLI.
+
+## Comparing against go-ceph
+
+The [comparison module](integration/compare) imports go-ceph v0.43.0 only
+in tests. The product module and ordinary integration tests do not link
+librados. To run the comparison on a Linux Docker host with Go 1.26,
+a C compiler, librados and its development headers, run
+
+```sh
+cd integration/compare
+CGO_ENABLED=1 go test -count=1 -timeout 6m -v .
+```
+
+Both clients connect to the same disposable three-OSD Tentacle cluster.
+Each writes objects that the other reads and modifies. The test checks pool
+identity, binary contents, partial reads, EOF, truncation, stat results and
+error codes. It uses straw buckets and explicitly requests Cephx AES keys so
+Squid librados 19.2.3 can read the fixture keyring. The ordinary Objecter
+test keeps the Tentacle default key type.

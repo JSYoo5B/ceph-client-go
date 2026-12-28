@@ -59,15 +59,16 @@ func Object(loc placement.Locator, name string) osd.Object {
 	return osd.Object{Pool: int64(loc.Pool), Namespace: loc.Namespace, Name: name, Key: loc.Key, Hash: objectHash(loc.Namespace, key)}
 }
 
-// Do submits Read, Write, WriteFull, Stat or Delete to the acting primary of
-// a replicated pool. Use a deadline. A map change can leave a request without
+// Do submits Read, Stat, Write, WriteFull, Create, Append, Truncate or Delete
+// to the acting primary of a replicated pool. Use a deadline.
+// A map change can leave a request without
 // a reply. A lost reply can mean a completed mutation and is never replayed.
 // The caller must keep the operation's buffers unchanged until Do returns.
 func (e *Engine) Do(ctx context.Context, loc placement.Locator, name string, op osd.Operation) (osd.OperationResult, error) {
 	var zero osd.OperationResult
 	var write bool
 	switch op.Code {
-	case osd.WriteFull, osd.Write, osd.Delete:
+	case osd.WriteFull, osd.Write, osd.Delete, osd.Create, osd.Append, osd.Truncate:
 		write = true
 	case osd.Read, osd.Stat:
 	default:

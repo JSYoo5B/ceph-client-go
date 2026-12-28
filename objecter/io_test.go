@@ -87,7 +87,7 @@ func TestLocator(t *testing.T) {
 	if obj.Hash != Object(placement.Locator{Pool: 4, Namespace: "blue"}, "key").Hash || obj.Name != "name" || obj.Key != "key" || obj.Namespace != "blue" || obj.Pool != 4 {
 		t.Fatal(obj)
 	}
-	if _, err := new(Engine).Do(t.Context(), loc, "name", osd.Operation{Code: osd.Append}); err != ErrUnsupported {
+	if _, err := new(Engine).Do(t.Context(), loc, "name", osd.Operation{Code: osd.CopyFrom}); err != ErrUnsupported {
 		t.Fatal(err)
 	}
 }

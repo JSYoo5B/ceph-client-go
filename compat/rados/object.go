@@ -111,3 +111,39 @@ func (c *Conn) WaitForLatestOSDMap() error {
 	_, err = cluster.objects.Latest(ctx)
 	return convertError(err)
 }
+
+// CreateOption controls how Create handles an existing object.
+type CreateOption int
+
+const (
+	// CreateIdempotent leaves an existing object intact.
+	CreateIdempotent = 0
+	// CreateExclusive fails with ErrObjectExists for an existing object.
+	CreateExclusive = 1
+)
+
+// Create creates an empty object or applies the selected existence policy.
+func (io *IOContext) Create(oid string, exclusive CreateOption) error {
+	op := osd.Operation{Code: osd.Create}
+	switch exclusive {
+	case CreateExclusive:
+		op.Flags = osd.ExclusiveCreate
+	case CreateIdempotent:
+	default:
+		return getError(-errutil.EINVAL)
+	}
+	_, err := io.submit(oid, op)
+	return err
+}
+
+// Append adds data to the end of the object in one request.
+func (io *IOContext) Append(oid string, data []byte) error {
+	_, err := io.submit(oid, osd.Operation{Code: osd.Append, Data: data, Length: uint64(len(data))})
+	return err
+}
+
+// Truncate changes the length of an object, zero-filling extensions.
+func (io *IOContext) Truncate(oid string, size uint64) error {
+	_, err := io.submit(oid, osd.Operation{Code: osd.Truncate, Offset: size})
+	return err
+}
