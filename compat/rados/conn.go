@@ -8,6 +8,7 @@ import (
 
 	"github.com/JSYoo5B/ceph-client-go/internal/config"
 	"github.com/JSYoo5B/ceph-client-go/internal/errutil"
+	"github.com/JSYoo5B/ceph-client-go/internal/log"
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
 	"github.com/JSYoo5B/ceph-msgr-go/client/control"
 )
@@ -146,7 +147,11 @@ func (c *Conn) Shutdown() {
 	c.client = nil
 	c.mu.Unlock()
 	if client != nil {
-		_ = client.Close()
+		if err := client.Close(); err != nil {
+			log.Warn.Printf("rados: failed to close control session (%T)", err)
+		} else {
+			log.Debug.Printf("rados: closed control session")
+		}
 	}
 }
 
