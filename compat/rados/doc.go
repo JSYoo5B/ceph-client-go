@@ -1,4 +1,4 @@
-// Package rados connects to a Ceph cluster and runs commands on it.
+// Package rados provides a subset of the go-ceph v0.43.0 RADOS API.
 //
 // Exported names and signatures match the rados package of go-ceph, so code
 // that uses only what exists here compiles after changing the import path.

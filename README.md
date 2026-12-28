@@ -1,10 +1,69 @@
 # ceph-client-go
 
-Use Ceph from Go without cgo or a local Ceph installation.
+Connect to Ceph from Go without cgo, librados or a local Ceph installation.
+This project is in early development. The first usable path is a monitor
+command through [compat/rados](compat/rados/doc.go).
 
-The first goal is to provide the go-ceph APIs whose signatures can be kept
-unchanged. So far the [`rados`](rados/doc.go) package can connect to a cluster
-and send a monitor command with `Conn.MonCommand`. An API that is not
-implemented is absent, so unsupported use fails at compile time.
+## Getting started
 
-Communication uses [ceph-msgr-go](https://github.com/JSYoo5B/ceph-msgr-go).
+Use Go 1.25 or later. Before the first release, install from main.
+
+```sh
+go get github.com/JSYoo5B/ceph-client-go/compat/rados@main
+```
+
+The following function queries cluster status. Pass a comma-separated list of
+msgr2 monitor addresses (for example, `192.0.2.1:3300`), the client name without
+`client.`, and its base64 CephX key. Supply the key from your secret store.
+
+```go
+package example
+
+import "github.com/JSYoo5B/ceph-client-go/compat/rados"
+
+func Status(monitors, user, key string) ([]byte, string, error) {
+    conn, err := rados.NewConnWithUser(user)
+    if err != nil {
+        return nil, "", err
+    }
+    if err := conn.SetConfigOption("mon_host", monitors); err != nil {
+        return nil, "", err
+    }
+    if err := conn.SetConfigOption("key", key); err != nil {
+        return nil, "", err
+    }
+    if err := conn.Connect(); err != nil {
+        return nil, "", err
+    }
+    defer conn.Shutdown()
+    return conn.MonCommand([]byte(`{"prefix":"status","format":"json"}`))
+}
+```
+
+A command can return output and a status message even on error. It has no
+caller-supplied deadline. If a reply is lost, the monitor may have executed
+the command. Check the outcome before repeating a change.
+
+## Migrating from go-ceph
+
+Replace `github.com/ceph/go-ceph/rados` with
+`github.com/JSYoo5B/ceph-client-go/compat/rados`. The same change applies to
+early users of `github.com/JSYoo5B/ceph-client-go/rados`. The package name
+stays `rados`. Update all packages that exchange connection handles together,
+since types from different import paths have distinct identities.
+
+Compatibility covers a subset of [go-ceph v0.43.0](https://github.com/ceph/go-ceph/tree/v0.43.0).
+Unsupported symbols are absent so callers find missing APIs at compile time.
+Use `go doc -all ./compat/rados` in a checkout for the current API and its
+limits. Object I/O is still planned.
+
+## Development
+
+See the [roadmap](ROADMAP.md) for package boundaries and implementation order.
+Run the local checks from the module root.
+
+```sh
+CGO_ENABLED=0 go test ./...
+go test -race ./...
+go vet ./...
+```
