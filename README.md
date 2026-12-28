@@ -2,7 +2,9 @@
 
 Connect to Ceph from Go without cgo, librados or a local Ceph installation.
 This project is in early development. [compat/rados](compat/rados/doc.go)
-supports monitor and manager commands, monitor pings and cluster statistics.
+supports monitor and manager commands, monitor pings, cluster statistics
+and pool lookups. Pool lookups make a monitor request for each call and
+require permission to run `osd lspools`.
 Its connection implements the [command interfaces](compat/common/commands/interfaces.go).
 
 The same connection can be passed to `NewFromConn` in the administration packages
