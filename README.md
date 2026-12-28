@@ -68,3 +68,16 @@ CGO_ENABLED=0 go test ./...
 go test -race ./...
 go vet ./...
 ```
+
+To compare exported names with a local go-ceph checkout, run the following
+from the module root. The source scan uses Linux amd64 with cgo enabled and
+default release tags. It does not build or link go-ceph.
+
+```sh
+go run ./internal/cmd/compatcheck -list /path/to/go-ceph
+```
+
+Omit `-list` for package totals. The counts include package-level types,
+functions, variables, constants and explicitly declared methods on exported
+types. They exclude fields, promoted methods and interface members. A name
+match does not verify signatures or behavior.
