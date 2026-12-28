@@ -20,6 +20,19 @@ partial results and lost replies. For cluster operations, compare against a
 stock Ceph cluster and verify changes independently. Tentacle is the first
 integration target. A matching signature alone establishes no release support.
 
+## Objecter progress
+
+The first [Objecter](objecter) path queries a committed map version and
+decodes a full map from the monitor. It routes individual operations on
+replicated pools. The [integration test](integration/objecter_test.go)
+compares placement with Ceph and checks basic object I/O on a legacy map.
+
+The next priority is OSD admission with default CRUSH features in
+ceph-msgr-go. Keep the default-cluster probe alongside the legacy fixture.
+Then cover changing primary intervals, backoff, connection replacement and
+map subscriptions. Require evidence for safe resubmission before adding
+automatic retries.
+
 ## Second goal — an independent Go API
 
 Reserve top-level package paths for APIs designed around Go callers.

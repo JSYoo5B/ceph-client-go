@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/JSYoo5B/ceph-client-go/compat/common/commands/builder"
 	"github.com/JSYoo5B/ceph-client-go/compat/rados"
 	rbd "github.com/JSYoo5B/ceph-client-go/compat/rbd/admin"
+	msgr "github.com/JSYoo5B/ceph-msgr-go/ceph"
 	"github.com/JSYoo5B/ceph-testcontainers-go/ceph"
 	"github.com/JSYoo5B/ceph-testcontainers-go/cephfs"
 )
@@ -180,6 +182,12 @@ func TestTentacle(t *testing.T) {
 				t.Fatalf("unexpected pool snapshots: %v", p.Snaps)
 			}
 			t.Fatal("missing pool")
+		}
+		// Probe the default CRUSH profile without changing the cluster.
+		if _, err := io.Stat("missing"); errors.Is(err, msgr.ErrFeatures) {
+			t.Logf("default OSD admission refused: %v", err)
+		} else if err != rados.ErrNotFound {
+			t.Fatalf("default pool stat: %v", err)
 		}
 		check(t, io.CreateSnap("point"))
 		verify(true)

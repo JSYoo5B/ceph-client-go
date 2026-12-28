@@ -4,6 +4,8 @@ github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6 h1:He8af
 github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6/go.mod h1:8o94RPi1/7XTJvwPpRSzSUedZrtlirdB3r9Z20bi2f8=
 github.com/Azure/go-ansiterm v0.0.0-20261013165250-51075c6ea6bc h1:58s5YzGPNAP7+e1uemaL0ax/NPSeJOHdRpRIowd+JDk=
 github.com/Azure/go-ansiterm v0.0.0-20261013165250-51075c6ea6bc/go.mod h1:DMNF6Kxv+EcuUvVuNkvC3f+BjEEmc/Fn9aU+qiD8zpU=
+github.com/JSYoo5B/ceph-crush-go v0.0.0-20261228060840-75b4de04a34f h1:nWfEZRxn0zoqN63XqniUQAI4NrlA+fLiume0zJiijD0=
+github.com/JSYoo5B/ceph-crush-go v0.0.0-20261228060840-75b4de04a34f/go.mod h1:8ReT46uF1MPMMjFvJnBdTCUxDGfeJDAZ4PJB0s6bew0=
 github.com/JSYoo5B/ceph-msgr-go v0.1.1-0.20261226033758-5cb14c2f5e0d h1:M9eAV+Iv8ughJHdkH5kjuSLxf3MXiDfyhi3SR8RYklY=
 github.com/JSYoo5B/ceph-msgr-go v0.1.1-0.20261226033758-5cb14c2f5e0d/go.mod h1:P+aSbY/5UrmY+Yyd6TPEkbBuUIpdT3Onp/TthUFst7k=
 github.com/JSYoo5B/ceph-testcontainers-go v1.4.1 h1:ookaAOey0S+sCeZs5adNN17tToDKZLt6UnlcwTrkEQs=

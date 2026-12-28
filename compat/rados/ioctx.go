@@ -11,12 +11,13 @@ import (
 )
 
 // IOContext binds a numeric pool ID to the original control session.
-// It supports pool snapshots and namespace selection. Object I/O is pending.
+// It supports pool snapshots and namespace selection. Object I/O uses the acting primary.
 type IOContext struct {
 	mu        sync.RWMutex
 	client    session
 	pool      int64
 	namespace string
+	locator   string
 }
 
 // OpenIOContext resolves a pool with osd lspools. Reconnecting the Conn does
@@ -44,6 +45,7 @@ func (io *IOContext) Destroy() {
 	defer io.mu.Unlock()
 	io.client = nil
 	io.namespace = ""
+	io.locator = ""
 }
 
 func (io *IOContext) session() (session, error) {

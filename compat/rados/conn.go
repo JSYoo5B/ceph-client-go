@@ -9,12 +9,18 @@ import (
 	"github.com/JSYoo5B/ceph-client-go/internal/config"
 	"github.com/JSYoo5B/ceph-client-go/internal/errutil"
 	"github.com/JSYoo5B/ceph-client-go/internal/log"
+	"github.com/JSYoo5B/ceph-client-go/objecter"
 	"github.com/JSYoo5B/ceph-msgr-go/ceph"
 	"github.com/JSYoo5B/ceph-msgr-go/client/control"
 )
 
 // connectTimeout is the default of the Ceph option client_mount_timeout.
 const connectTimeout = 300 * time.Second
+
+type clusterSession struct {
+	*control.Client
+	objects *objecter.Engine
+}
 
 type session interface {
 	Close() error
@@ -128,15 +134,18 @@ func (c *Conn) Connect() error {
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
 	client, err := control.Dial(ctx, control.Options{
-		Monitors:     monitors,
-		ExpectedFSID: expected,
-		Identity:     c.identity,
-		Key:          key,
+		Monitors:            monitors,
+		EnableOSD:           true,
+		EnableOSDCachePools: true,
+		OSDProfile:          control.OSDProfileReplicatedPGReplyV8,
+		ExpectedFSID:        expected,
+		Identity:            c.identity,
+		Key:                 key,
 	})
 	if err != nil {
 		return convertError(err)
 	}
-	c.client = client
+	c.client = &clusterSession{Client: client, objects: objecter.New(client)}
 	return nil
 }
 

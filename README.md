@@ -96,7 +96,34 @@ since types from different import paths have distinct identities.
 Compatibility covers a subset of [go-ceph v0.43.0](https://github.com/ceph/go-ceph/tree/v0.43.0).
 Unsupported symbols are absent so callers find missing APIs at compile time.
 Use `go doc -all ./compat/rados` in a checkout for the current API and its
-limits. Object I/O is still planned.
+limits.
+
+## Experimental object I/O
+
+**Default Tentacle OSDs reject the current Messenger feature set.** The
+monitor can provide a usable full map even when a later OSD connection fails
+with `ceph.ErrFeatures`. Object I/O has been tested on isolated Tentacle
+clusters with legacy CRUSH tunables, straw buckets and replicated pools.
+Changing tunables alone leaves straw2 buckets in place. Do not change a
+production cluster's CRUSH map to accommodate this client.
+
+For go-ceph callers, `IOContext` supports `WriteFull`, `Write`, `Read`, `Stat`
+and `Delete` with namespace and locator selection. Make sure the identity has
+access to `osd lspools`, `osd getmap` and the target pool. Object calls use a
+five-minute deadline. `WaitForLatestOSDMap` refreshes the local snapshot.
+
+The public [objecter](objecter) package accepts a context on each remote
+call. Dial a control client with the options described by `objecter.New`.
+The caller owns that client and closes it after use. Each operation queries
+the monitor's committed epoch, fetching a full map only when needed. The
+engine checks the cluster ID and epoch, calculates placement and opens or
+reuses a Messenger v2 connection to the acting primary.
+
+Use a deadline. A stale placement can leave a request unanswered. The engine
+does not follow redirects, recover failed connections or replay requests.
+Check for `messenger.OutcomeUnknownError` with `errors.As` before deciding how
+to recover a lost reply. Erasure-coded, tiered and self-managed snapshot pools
+are outside this first implementation.
 
 ## Development
 
@@ -131,8 +158,10 @@ The separate [integration module](integration/cluster_test.go) needs Go 1.26
 or later and a Linux Docker host that can reach container bridge addresses.
 It starts an isolated Tentacle v20.2.4 cluster with a monitor, manager, OSD
 and CephFS. A separate gateway test checks user and quota changes with a
-read-only identity and a user administrator. Neither test uses credentials
-from an existing cluster.
+read-only identity and a user administrator. The [Objecter test](integration/objecter_test.go)
+uses a separate three-OSD cluster. It checks hash, PG, acting set and primary
+against `ceph osd map` at the same epoch and reads Go-written bytes with
+`rados get`. All tests use disposable credentials.
 
 ```sh
 cd integration

@@ -4,13 +4,14 @@ go 1.26.0
 
 require (
 	github.com/JSYoo5B/ceph-client-go v0.0.0
+	github.com/JSYoo5B/ceph-crush-go v0.0.0-20261228060840-75b4de04a34f
+	github.com/JSYoo5B/ceph-msgr-go v0.1.1-0.20261226033758-5cb14c2f5e0d
 	github.com/JSYoo5B/ceph-testcontainers-go v1.4.1
 )
 
 require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261013165250-51075c6ea6bc // indirect
-	github.com/JSYoo5B/ceph-msgr-go v0.1.1-0.20261226033758-5cb14c2f5e0d // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.48.2 // indirect
 	github.com/aws/smithy-go v1.28.11 // indirect
